@@ -172,6 +172,8 @@ Rectangle {
 
     function navigate(pageId, caption) {
         if (pageId === "online" || pageId === "home" || pageId === "library" || pageId === "recent") {
+            if (pageId === "online")
+                win.clearSearch()
             win.page = pageId
             win.nowPlaying = false
         } else if (pageId === "rank") {

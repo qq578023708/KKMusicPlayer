@@ -249,6 +249,13 @@ ApplicationWindow {
         }
     }
 
+    signal clearSearchRequested()
+
+    function clearSearch() {
+        onlineSearchText = ""
+        clearSearchRequested()
+    }
+
     function showToast(message) {
         toastLabel.text = message
         toast.visible = true

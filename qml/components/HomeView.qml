@@ -410,6 +410,7 @@ Item {
 
     function runAction(action) {
         if (action === "library") {
+            win.clearSearch()
             win.page = "online"
             win.nowPlaying = false
             win.activeNav = "nav.home"

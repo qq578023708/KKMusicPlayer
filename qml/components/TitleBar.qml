@@ -8,6 +8,13 @@ Rectangle {
     height: 52
     color: win.bgContent
 
+    Connections {
+        target: win
+        function onClearSearchRequested() {
+            searchField.clearSearch()
+        }
+    }
+
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
@@ -77,6 +84,7 @@ Rectangle {
 
             TextField {
                 id: searchField
+                property bool suppressChange: false
                 anchors.fill: parent
                 leftPadding: 36
                 rightPadding: 12
@@ -94,7 +102,14 @@ Rectangle {
                     onTriggered: commitSearch()
                 }
                 onTextChanged: {
-                    searchTimer.restart()
+                    if (!suppressChange)
+                        searchTimer.restart()
+                }
+                function clearSearch() {
+                    suppressChange = true
+                    searchTimer.stop()
+                    text = ""
+                    suppressChange = false
                 }
                 function commitSearch() {
                     searchTimer.stop()

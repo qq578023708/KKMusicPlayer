@@ -230,6 +230,8 @@ Rectangle {
         function onOnlineSearchTextChanged() {
             if (win.onlineSearchText.length > 0)
                 root.doSearch(win.onlineSearchText)
+            else
+                root.reload()
         }
     }
 
