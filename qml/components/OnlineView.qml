@@ -85,7 +85,7 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 52
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 118
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Label {
@@ -106,7 +106,49 @@ Rectangle {
                     anchors.fill: parent
                     hoverEnabled: true
                     onClicked: win.playOnlineTrack(model.title, model.artist,
-                                                   model.album, model.id, "")
+                                                   model.album, model.id,
+                                                   model.coverUrl, model.pluginId)
+                }
+
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 84
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "heart"
+                    active: favorites.revision >= 0 && favorites.contains(model.id, model.pluginId, "")
+                    tooltipText: active ? "取消收藏" : "收藏"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
+                                                  model.id, model.coverUrl, model.pluginId, "")
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 46
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "download"
+                    tooltipText: "下载"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.downloadTrack(model.title, model.artist, model.album,
+                                                 model.id, model.coverUrl, model.pluginId, "")
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "plus"
+                    tooltipText: "添加到播放列表"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.addToPlaylist(model.title, model.artist, model.album,
+                                                 model.id, model.coverUrl, model.pluginId, "")
                 }
             }
         }
@@ -283,7 +325,8 @@ Rectangle {
                 title: list[i].title,
                 artist: list[i].artist,
                 album: list[i].album,
-                coverUrl: list[i].coverUrl
+                coverUrl: list[i].coverUrl,
+                pluginId: pluginHost.bestPluginFor("search")
             })
         }
         root.loading = false

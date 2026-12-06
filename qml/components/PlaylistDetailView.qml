@@ -206,7 +206,7 @@ Rectangle {
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 104
                     spacing: 8
                     Label {
                         Layout.preferredWidth: 42
@@ -223,14 +223,14 @@ Rectangle {
                         elide: Text.ElideRight
                     }
                     Label {
-                        Layout.preferredWidth: 180
+                        Layout.preferredWidth: 150
                         text: model.artist
                         color: win.textSecondary
                         font.pixelSize: 11
                         elide: Text.ElideRight
                     }
                     Label {
-                        Layout.preferredWidth: 200
+                        Layout.preferredWidth: 140
                         text: model.album
                         color: win.textMuted
                         font.pixelSize: 11
@@ -250,6 +250,46 @@ Rectangle {
                                              model.id, model.coverUrl,
                                              win.playlistPluginId)
                     }
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 80
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "heart"
+                    active: favorites.revision >= 0 && favorites.contains(model.id, win.playlistPluginId, "")
+                    tooltipText: active ? "取消收藏" : "收藏"
+                    iconSize: 14
+                    width: 28
+                    height: 28
+                    z: 2
+                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
+                                                  model.id, model.coverUrl, win.playlistPluginId, "")
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "download"
+                    tooltipText: "下载"
+                    iconSize: 14
+                    width: 28
+                    height: 28
+                    z: 2
+                    onClicked: win.downloadTrack(model.title, model.artist, model.album,
+                                                 model.id, model.coverUrl, win.playlistPluginId, "")
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "plus"
+                    tooltipText: "添加到播放列表"
+                    iconSize: 14
+                    width: 28
+                    height: 28
+                    z: 2
+                    onClicked: win.addToPlaylist(model.title, model.artist, model.album,
+                                                 model.id, model.coverUrl, win.playlistPluginId, "")
                 }
             }
         }

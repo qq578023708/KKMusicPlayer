@@ -84,7 +84,7 @@ Rectangle {
 
         ListModel {
             id: myNav
-            ListElement { uid: "nav.fav"; iconName: "heart"; caption: "我的收藏"; pageId: "fav" }
+            ListElement { uid: "nav.fav"; iconName: "heart"; caption: "我的收藏"; pageId: "favorites" }
             ListElement { uid: "nav.recent"; iconName: "history"; caption: "最近播放"; pageId: "recent" }
             ListElement { uid: "nav.library"; iconName: "hard-drive"; caption: "本地与下载"; pageId: "library" }
             ListElement { uid: "nav.more"; iconName: "chevron-down"; caption: "更多"; pageId: "more" }
@@ -171,7 +171,8 @@ Rectangle {
     }
 
     function navigate(pageId, caption) {
-        if (pageId === "online" || pageId === "home" || pageId === "library" || pageId === "recent") {
+        if (pageId === "online" || pageId === "home" || pageId === "library"
+                || pageId === "recent" || pageId === "favorites") {
             if (pageId === "online")
                 win.clearSearch()
             win.page = pageId

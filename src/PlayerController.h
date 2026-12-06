@@ -12,6 +12,8 @@
 
 class PluginHost;
 class QFile;
+class QNetworkAccessManager;
+class QNetworkReply;
 class QTimer;
 
 class PlayerController : public QObject
@@ -62,8 +64,15 @@ public:
     // Download a remote cover, crop it into an antialiased circle with QPainter,
     // cache the PNG locally and return a file:// URL. Empty input returns empty.
     Q_INVOKABLE QString circularCoverUrl(const QString &remoteUrl);
+    // Download a track into the user's Downloads/KKMusicPlayer folder and add
+    // it to the local library when finished.
+    Q_INVOKABLE void downloadTrack(const QString &title, const QString &artist,
+                                   const QString &trackId, const QString &pluginId,
+                                   const QString &url);
 
 signals:
+    void downloadFinished(const QString &path);
+    void downloadFailed(const QString &message);
     void sourceChanged();
     void playingChanged();
     void positionChanged();
@@ -79,6 +88,7 @@ private slots:
     void refreshAudioDevices();
     void onAudioDeviceChanged();
     void logProgressTick();
+    void onDownloadFinished();
 
 private:
     // Lightweight on-disk playback log (playback.log next to the executable).
@@ -105,4 +115,8 @@ private:
 
     QFile *m_logFile = nullptr;
     QTimer *m_logTimer = nullptr;
+
+    QNetworkAccessManager *m_downloadManager = nullptr;
+    QNetworkReply *m_downloadReply = nullptr;
+    QString m_downloadPath;
 };

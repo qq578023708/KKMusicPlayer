@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QJsonArray>
 #include <QString>
+#include <QVariantMap>
 #include <QVector>
 
 // 最近播放：按播放时间倒序保存，最多 50 条，写入 QSettings 持久化。
@@ -32,6 +33,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int count() const;
+
+    Q_INVOKABLE QVariantMap get(int row) const;
 
 public slots:
     void addTrack(const QString &title, const QString &artist,

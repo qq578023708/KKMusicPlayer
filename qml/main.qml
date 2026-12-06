@@ -66,6 +66,7 @@ ApplicationWindow {
     Component { id: settingsPage; SettingsView {} }
     Component { id: rankPage; RankView {} }
     Component { id: recentPage; RecentView {} }
+    Component { id: favoritesPage; FavoritesView {} }
 
     // 页面切换时同步侧栏焦点
     onPageChanged: {
@@ -73,6 +74,8 @@ ApplicationWindow {
             activeNav = "nav.library"
         else if (page === "recent" && activeNav !== "nav.recent")
             activeNav = "nav.recent"
+        else if (page === "favorites" && activeNav !== "nav.fav")
+            activeNav = "nav.fav"
         else if (page === "online" && activeNav !== "nav.home" && activeNav !== "nav.rank")
             activeNav = "nav.home"
         else if (page === "home" && activeNav.indexOf("nav.") !== 0)
@@ -164,8 +167,9 @@ ApplicationWindow {
                                            : (win.page === "settings" ? settingsPage
                                            : (win.page === "rank" ? rankPage
                                            : (win.page === "recent" ? recentPage
+                                           : (win.page === "favorites" ? favoritesPage
                                            : (win.page === "online" ? onlinePage
-                                           : (win.page === "playlistDetail" ? playlistDetailPage : homePage)))))
+                                           : (win.page === "playlistDetail" ? playlistDetailPage : homePage))))))
                         }
                     }
                 }
@@ -247,6 +251,13 @@ ApplicationWindow {
         function onErrorChanged(message) {
             win.showToast("播放失败：" + message)
         }
+        function onDownloadFinished(path) {
+            if (path)
+                win.showToast("下载完成，已加入本地曲库")
+        }
+        function onDownloadFailed(message) {
+            win.showToast("下载失败：" + message)
+        }
     }
 
     signal clearSearchRequested()
@@ -254,6 +265,44 @@ ApplicationWindow {
     function clearSearch() {
         onlineSearchText = ""
         clearSearchRequested()
+    }
+
+    function toggleFavorite(title, artist, album, trackId, coverUrl, pluginId, url) {
+        var was = favorites.contains(trackId, pluginId, url)
+        favorites.toggle(title, artist, album, trackId, coverUrl, pluginId, url)
+        showToast(was ? "已取消收藏" : "已加入我的收藏")
+    }
+
+    function addToPlaylist(title, artist, album, trackId, coverUrl, pluginId, url) {
+        var localUrl = (url && url.indexOf("file://") === 0) ? url : ""
+        player.playlist.addTrack(title, artist, localUrl, album, trackId,
+                                 coverUrl, pluginId)
+        showToast("已添加到播放列表")
+    }
+
+    function downloadTrack(title, artist, album, trackId, coverUrl, pluginId, url) {
+        player.downloadTrack(title, artist, trackId, pluginId, url)
+        showToast("开始下载：" + title)
+    }
+
+    function toggleFavoriteCurrent() {
+        var i = player.currentIndex
+        if (i < 0)
+            return
+        toggleFavorite(player.playlist.titleAt(i), player.playlist.artistAt(i),
+                       player.playlist.albumAt(i), player.playlist.trackIdAt(i),
+                       player.playlist.coverUrlAt(i), player.playlist.pluginIdAt(i),
+                       player.playlist.urlAt(i).toString())
+    }
+
+    function downloadCurrent() {
+        var i = player.currentIndex
+        if (i < 0)
+            return
+        downloadTrack(player.playlist.titleAt(i), player.playlist.artistAt(i),
+                      player.playlist.albumAt(i), player.playlist.trackIdAt(i),
+                      player.playlist.coverUrlAt(i), player.playlist.pluginIdAt(i),
+                      player.playlist.urlAt(i).toString())
     }
 
     function showToast(message) {

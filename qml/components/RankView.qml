@@ -232,7 +232,7 @@ Rectangle {
                             }
                             Label {
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 112
                                 width: 200
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: model.artist + (model.album ? " · " + model.album : "")
@@ -249,6 +249,46 @@ Rectangle {
                                 onClicked: win.playOnlineTrack(model.title, model.artist,
                                                                model.album, model.id,
                                                                model.coverUrl, root.currentPluginId)
+                            }
+                            IconButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 84
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "heart"
+                                active: favorites.revision >= 0 && favorites.contains(model.id, root.currentPluginId, "")
+                                tooltipText: active ? "取消收藏" : "收藏"
+                                iconSize: 14
+                                width: 28
+                                height: 28
+                                z: 2
+                                onClicked: win.toggleFavorite(model.title, model.artist, model.album,
+                                                              model.id, model.coverUrl, root.currentPluginId, "")
+                            }
+                            IconButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 46
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "download"
+                                tooltipText: "下载"
+                                iconSize: 14
+                                width: 28
+                                height: 28
+                                z: 2
+                                onClicked: win.downloadTrack(model.title, model.artist, model.album,
+                                                             model.id, model.coverUrl, root.currentPluginId, "")
+                            }
+                            IconButton {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "plus"
+                                tooltipText: "添加到播放列表"
+                                iconSize: 14
+                                width: 28
+                                height: 28
+                                z: 2
+                                onClicked: win.addToPlaylist(model.title, model.artist, model.album,
+                                                             model.id, model.coverUrl, root.currentPluginId, "")
                             }
                         }
                     }

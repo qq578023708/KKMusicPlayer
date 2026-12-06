@@ -14,6 +14,7 @@ find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Quick Qml Multimedia Widg
 set(APP_SOURCES
     src/main.cpp
     src/AppSettings.cpp
+    src/FavoritesModel.cpp
     src/TrayManager.cpp
     src/PlayerController.cpp
     src/PlaylistModel.cpp
@@ -28,6 +29,7 @@ set(APP_SOURCES
 set(APP_HEADERS
     include/musicplayer_plugin.h
     src/AppSettings.h
+    src/FavoritesModel.h
     src/TrayManager.h
     src/PlayerController.h
     src/PlaylistModel.h
@@ -63,6 +65,7 @@ set(APP_QML
     qml/components/PlaylistPanel.qml
     qml/components/RankView.qml
     qml/components/RecentView.qml
+    qml/components/FavoritesView.qml
 )
 
 if(WIN32)

@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #include "AppSettings.h"
+#include "FavoritesModel.h"
 #include "LyricsController.h"
 #include "LocalLibrary.h"
 #include "PlayerController.h"
@@ -35,8 +36,16 @@ int main(int argc, char *argv[])
     LocalLibrary library;
     TrayManager tray;
     RecentPlaylistModel recent;
+    FavoritesModel favorites;
 
     spectrum.attach(player.mediaPlayer());
+
+    // 下载完成后自动加入本地曲库，方便在「本地与下载」里直接播放。
+    QObject::connect(&player, &PlayerController::downloadFinished,
+                     [&](const QString &path) {
+        if (!path.isEmpty())
+            library.importFiles({QUrl::fromLocalFile(path)});
+    });
 
     // 记录最近播放：在线与本地曲目都覆盖。同一首再次播放会移到列表最前。
     auto recordRecent = [&]() {
@@ -75,6 +84,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("tray"), &tray);
     engine.rootContext()->setContextProperty(QStringLiteral("recent"), &recent);
+    engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
 
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
     if (engine.rootObjects().isEmpty())

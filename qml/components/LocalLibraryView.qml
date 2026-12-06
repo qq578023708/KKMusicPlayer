@@ -155,7 +155,7 @@ Item {
                     anchors.left: parent.left
                     anchors.leftMargin: 54
                     anchors.right: parent.right
-                    anchors.rightMargin: 170
+                    anchors.rightMargin: 240
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 3
                     Label {
@@ -174,7 +174,7 @@ Item {
 
                 Label {
                     anchors.right: parent.right
-                    anchors.rightMargin: 112
+                    anchors.rightMargin: 182
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.formatTime(model.duration)
                     color: win.textSecondary
@@ -183,7 +183,7 @@ Item {
 
                 Label {
                     anchors.right: parent.right
-                    anchors.rightMargin: 62
+                    anchors.rightMargin: 132
                     anchors.verticalCenter: parent.verticalCenter
                     text: model.format
                     color: win.textMuted
@@ -192,24 +192,53 @@ Item {
 
                 IconButton {
                     anchors.right: parent.right
-                    anchors.rightMargin: 30
+                    anchors.rightMargin: 100
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "heart"
+                    active: favorites.revision >= 0 && favorites.contains("", "", model.url.toString())
+                    tooltipText: active ? "取消收藏" : "收藏"
+                    iconSize: 14
+                    width: 28
+                    height: 28
+                    z: 2
+                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
+                                                  "", "", "", model.url.toString())
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 68
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "plus"
+                    tooltipText: "添加到播放列表"
+                    iconSize: 14
+                    width: 28
+                    height: 28
+                    z: 2
+                    onClicked: win.addToPlaylist(model.title, model.artist, model.album,
+                                                 "", "", "", model.url.toString())
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 36
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "play"
                     iconSize: 15
                     width: 28
                     height: 28
+                    z: 2
                     onClicked: root.playRow(index)
                 }
 
                 IconButton {
                     anchors.right: parent.right
-                    anchors.rightMargin: 2
+                    anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "trash-2"
                     iconSize: 14
                     idleOpacity: 0.5
                     width: 28
                     height: 28
+                    z: 2
                     onClicked: library.removeAt(index)
                 }
             }

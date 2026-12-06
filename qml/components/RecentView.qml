@@ -113,7 +113,7 @@ Rectangle {
                     anchors.left: coverBox.right
                     anchors.leftMargin: 12
                     anchors.right: parent.right
-                    anchors.rightMargin: 14
+                    anchors.rightMargin: 122
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Label {
@@ -139,6 +139,50 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.playAt(index)
+                }
+
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 84
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "heart"
+                    active: favorites.revision >= 0 && favorites.contains(model.trackId, model.pluginId, model.url)
+                    tooltipText: active ? "取消收藏" : "收藏"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
+                                                  model.trackId, model.coverUrl,
+                                                  model.pluginId, model.url)
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 46
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "download"
+                    tooltipText: "下载"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.downloadTrack(model.title, model.artist, model.album,
+                                                 model.trackId, model.coverUrl,
+                                                 model.pluginId, model.url)
+                }
+                IconButton {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "plus"
+                    tooltipText: "添加到播放列表"
+                    iconSize: 15
+                    width: 30
+                    height: 30
+                    z: 2
+                    onClicked: win.addToPlaylist(model.title, model.artist, model.album,
+                                                 model.trackId, model.coverUrl,
+                                                 model.pluginId, model.url)
                 }
             }
         }

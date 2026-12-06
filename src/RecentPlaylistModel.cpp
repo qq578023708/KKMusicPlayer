@@ -59,6 +59,24 @@ int RecentPlaylistModel::count() const
     return m_items.size();
 }
 
+QVariantMap RecentPlaylistModel::get(int row) const
+{
+    QVariantMap map;
+    if (row < 0 || row >= m_items.size())
+        return map;
+
+    const RecentItem &item = m_items.at(row);
+    map.insert(QStringLiteral("title"), item.title);
+    map.insert(QStringLiteral("artist"), item.artist);
+    map.insert(QStringLiteral("album"), item.album);
+    map.insert(QStringLiteral("trackId"), item.trackId);
+    map.insert(QStringLiteral("coverUrl"), item.coverUrl);
+    map.insert(QStringLiteral("pluginId"), item.pluginId);
+    map.insert(QStringLiteral("url"), item.url);
+    map.insert(QStringLiteral("key"), item.key);
+    return map;
+}
+
 QString RecentPlaylistModel::makeKey(const QString &trackId,
                                      const QString &pluginId,
                                      const QString &url)
