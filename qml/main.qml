@@ -13,7 +13,10 @@ ApplicationWindow {
     minimumWidth: 1080
     minimumHeight: 680
     visible: true
-    flags: Qt.Window | Qt.FramelessWindowHint
+    // FramelessWindowHint 默认会去掉 WS_MINIMIZEBOX/WS_MAXIMIZEBOX/WS_SYSMENU，
+    // 导致点击任务栏图标无法最小化/还原；显式补回这些提示位即可恢复系统行为。
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
+           | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint
     color: "transparent"
 
     // ===== 主题色板（浅色 / 暗色）=====
