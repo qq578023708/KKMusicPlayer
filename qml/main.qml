@@ -8,8 +8,8 @@ import "components"
 ApplicationWindow {
     id: win
     title: "KKMusicPlayer"
-    width: 1280
-    height: 800
+    width: 1080
+    height: 680
     minimumWidth: 1080
     minimumHeight: 680
     visible: true
@@ -243,12 +243,12 @@ ApplicationWindow {
         function onErrorChanged(message) {
             win.showToast("播放失败：" + message)
         }
-        function onDownloadFinished(path) {
-            if (path)
-                win.showToast("下载完成，已加入本地曲库")
-        }
-        function onDownloadFailed(message) {
-            win.showToast("下载失败：" + message)
+    }
+
+    Connections {
+        target: downloads
+        function onNotification(message) {
+            win.showToast(message)
         }
     }
 
@@ -267,8 +267,8 @@ ApplicationWindow {
     }
 
     function downloadTrack(title, artist, album, trackId, coverUrl, pluginId, url) {
-        player.downloadTrack(title, artist, trackId, pluginId, url)
-        showToast("开始下载：" + title)
+        downloads.add(title, artist, album, trackId, pluginId, coverUrl, url)
+        showToast("已加入下载队列：" + title)
     }
 
     function downloadCurrent() {

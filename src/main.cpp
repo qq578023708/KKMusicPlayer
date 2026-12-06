@@ -5,6 +5,7 @@
 #include <QUrl>
 
 #include "AppSettings.h"
+#include "DownloadManager.h"
 #include "LyricsController.h"
 #include "LocalLibrary.h"
 #include "PlayerController.h"
@@ -33,11 +34,13 @@ int main(int argc, char *argv[])
     LyricsController lyrics(&player);
     LocalLibrary library;
     TrayManager tray;
+    DownloadManager downloads;
+    downloads.setPluginHost(&pluginHost);
 
     spectrum.attach(player.mediaPlayer());
 
     // 下载完成后自动加入本地曲库，方便在「本地与下载」里直接播放。
-    QObject::connect(&player, &PlayerController::downloadFinished,
+    QObject::connect(&downloads, &DownloadManager::downloadFinished,
                      [&](const QString &path) {
         if (!path.isEmpty())
             library.importFiles({QUrl::fromLocalFile(path)});
@@ -61,6 +64,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("spectrum"), &spectrum);
     engine.rootContext()->setContextProperty(QStringLiteral("lyrics"), &lyrics);
     engine.rootContext()->setContextProperty(QStringLiteral("library"), &library);
+    engine.rootContext()->setContextProperty(QStringLiteral("downloads"), &downloads);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("tray"), &tray);
 

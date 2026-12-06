@@ -8,12 +8,13 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Quick Multimedia Widgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Quick Qml Multimedia Widgets)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Concurrent Quick Multimedia Widgets)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Concurrent Quick Qml Multimedia Widgets)
 
 set(APP_SOURCES
     src/main.cpp
     src/AppSettings.cpp
+    src/DownloadManager.cpp
     src/TrayManager.cpp
     src/PlayerController.cpp
     src/PlaylistModel.cpp
@@ -27,6 +28,7 @@ set(APP_SOURCES
 set(APP_HEADERS
     include/musicplayer_plugin.h
     src/AppSettings.h
+    src/DownloadManager.h
     src/TrayManager.h
     src/PlayerController.h
     src/PlaylistModel.h
@@ -83,6 +85,7 @@ target_include_directories(ModernMusicPlayer PRIVATE
 )
 
 target_link_libraries(ModernMusicPlayer PRIVATE
+    Qt${QT_VERSION_MAJOR}::Concurrent
     Qt${QT_VERSION_MAJOR}::Quick
     Qt${QT_VERSION_MAJOR}::Qml
     Qt${QT_VERSION_MAJOR}::Multimedia
