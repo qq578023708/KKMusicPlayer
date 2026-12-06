@@ -112,20 +112,6 @@ Rectangle {
 
                 IconButton {
                     anchors.right: parent.right
-                    anchors.rightMargin: 84
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "heart"
-                    active: favorites.revision >= 0 && favorites.contains(model.id, model.pluginId, "")
-                    tooltipText: active ? "取消收藏" : "收藏"
-                    iconSize: 15
-                    width: 30
-                    height: 30
-                    z: 2
-                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
-                                                  model.id, model.coverUrl, model.pluginId, "")
-                }
-                IconButton {
-                    anchors.right: parent.right
                     anchors.rightMargin: 46
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "download"

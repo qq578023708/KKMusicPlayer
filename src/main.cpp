@@ -5,12 +5,10 @@
 #include <QUrl>
 
 #include "AppSettings.h"
-#include "FavoritesModel.h"
 #include "LyricsController.h"
 #include "LocalLibrary.h"
 #include "PlayerController.h"
 #include "PluginHost.h"
-#include "RecentPlaylistModel.h"
 #include "PluginModel.h"
 #include "SpectrumAnalyzer.h"
 #include "TrayManager.h"
@@ -35,8 +33,6 @@ int main(int argc, char *argv[])
     LyricsController lyrics(&player);
     LocalLibrary library;
     TrayManager tray;
-    RecentPlaylistModel recent;
-    FavoritesModel favorites;
 
     spectrum.attach(player.mediaPlayer());
 
@@ -46,22 +42,6 @@ int main(int argc, char *argv[])
         if (!path.isEmpty())
             library.importFiles({QUrl::fromLocalFile(path)});
     });
-
-    // 记录最近播放：在线与本地曲目都覆盖。同一首再次播放会移到列表最前。
-    auto recordRecent = [&]() {
-        const int index = player.currentIndex();
-        if (index < 0 || index >= player.playlist()->count())
-            return;
-        PlaylistModel *pl = player.playlist();
-        recent.addTrack(pl->titleAt(index), pl->artistAt(index),
-                        pl->albumAt(index), pl->trackIdAt(index),
-                        pl->coverUrlAt(index), pl->pluginIdAt(index),
-                        pl->urlAt(index).toString());
-    };
-    QObject::connect(&player, &PlayerController::currentIndexChanged,
-                     [&]() { recordRecent(); });
-    QObject::connect(&player, &PlayerController::currentTrackIdChanged,
-                     [&](const QString &) { recordRecent(); });
 
     // When an online track starts, load its real lyrics via the best plugin.
     QObject::connect(&player, &PlayerController::currentTrackIdChanged,
@@ -83,8 +63,6 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("library"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
     engine.rootContext()->setContextProperty(QStringLiteral("tray"), &tray);
-    engine.rootContext()->setContextProperty(QStringLiteral("recent"), &recent);
-    engine.rootContext()->setContextProperty(QStringLiteral("favorites"), &favorites);
 
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
     if (engine.rootObjects().isEmpty())

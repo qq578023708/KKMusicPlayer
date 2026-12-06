@@ -192,20 +192,6 @@ Item {
 
                 IconButton {
                     anchors.right: parent.right
-                    anchors.rightMargin: 100
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "heart"
-                    active: favorites.revision >= 0 && favorites.contains("", "", model.url.toString())
-                    tooltipText: active ? "取消收藏" : "收藏"
-                    iconSize: 14
-                    width: 28
-                    height: 28
-                    z: 2
-                    onClicked: win.toggleFavorite(model.title, model.artist, model.album,
-                                                  "", "", "", model.url.toString())
-                }
-                IconButton {
-                    anchors.right: parent.right
                     anchors.rightMargin: 68
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "plus"

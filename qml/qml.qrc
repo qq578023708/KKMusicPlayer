@@ -14,8 +14,6 @@
         <file>components/PlaylistDetailView.qml</file>
         <file>components/PlaylistPanel.qml</file>
         <file>components/RankView.qml</file>
-        <file>components/RecentView.qml</file>
-        <file>components/FavoritesView.qml</file>
         <file>components/PlayerBar.qml</file>
         <file>components/PlayerIconButton.qml</file>
         <file>components/SectionTitle.qml</file>

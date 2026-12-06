@@ -128,18 +128,6 @@ Rectangle {
             spacing: 0
             visible: player.currentIndex >= 0
             IconButton {
-                icon: "heart"
-                active: favorites.revision >= 0 && player.currentIndex >= 0
-                        && favorites.contains(player.playlist.trackIdAt(player.currentIndex),
-                                              player.playlist.pluginIdAt(player.currentIndex),
-                                              player.playlist.urlAt(player.currentIndex).toString())
-                tooltipText: active ? "取消收藏" : "收藏"
-                iconSize: 15
-                width: 30
-                height: 30
-                onClicked: win.toggleFavoriteCurrent()
-            }
-            IconButton {
                 icon: "download"
                 tooltipText: "下载当前歌曲"
                 iconSize: 15
