@@ -90,7 +90,8 @@ public:
 signals:
     void countChanged();
     void activeCountChanged();
-    void downloadFinished(const QString &path);
+    void downloadFinished(const QString &path, const QString &title,
+                          const QString &artist, const QString &album);
     void notification(const QString &message);
 
 private slots:

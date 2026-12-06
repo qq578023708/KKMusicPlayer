@@ -39,11 +39,12 @@ int main(int argc, char *argv[])
 
     spectrum.attach(player.mediaPlayer());
 
-    // 下载完成后自动加入本地曲库，方便在「本地与下载」里直接播放。
+    // 下载完成后直接登记已知元数据；不再用 QMediaPlayer 读取文件，
+    // 避免与正在播放的 QMediaPlayer 同时进入 FFmpeg 后端导致崩溃。
     QObject::connect(&downloads, &DownloadManager::downloadFinished,
-                     [&](const QString &path) {
-        if (!path.isEmpty())
-            library.importFiles({QUrl::fromLocalFile(path)});
+                     [&](const QString &path, const QString &title,
+                         const QString &artist, const QString &album) {
+        library.addDownloadedTrack(path, title, artist, album);
     });
 
     // When an online track starts, load its real lyrics via the best plugin.

@@ -461,7 +461,7 @@ void DownloadManager::finishTask(const QString &id, bool ok,
     emit activeCountChanged();
 
     if (ok) {
-        emit downloadFinished(path);
+        emit downloadFinished(path, item.title, item.artist, item.album);
         emit notification(QStringLiteral("已下载：%1，已加入本地曲库").arg(item.title));
     } else {
         emit notification(QStringLiteral("下载失败：%1 · %2")

@@ -55,6 +55,9 @@ public:
     void setSearchText(const QString &text);
 
     Q_INVOKABLE void importFiles(const QList<QUrl> &urls);
+    // 下载完成时直接登记已知元数据，避免再启动 QMediaPlayer/FFmpeg 解析文件。
+    Q_INVOKABLE void addDownloadedTrack(const QString &path, const QString &title,
+                                        const QString &artist, const QString &album);
     Q_INVOKABLE void importFolder(const QUrl &folderUrl);
     Q_INVOKABLE void removeAt(int row);
     Q_INVOKABLE void removePath(const QString &path);

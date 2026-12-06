@@ -201,6 +201,31 @@ void LocalLibrary::importFiles(const QList<QUrl> &urls)
         processNext();
 }
 
+void LocalLibrary::addDownloadedTrack(const QString &path, const QString &title,
+                                      const QString &artist, const QString &album)
+{
+    const QString cleaned = QDir::cleanPath(path);
+    if (cleaned.isEmpty() || !QFileInfo::exists(cleaned) || containsPath(cleaned))
+        return;
+
+    LocalTrack track;
+    track.path = cleaned;
+    const QFileInfo fi(cleaned);
+    track.title = title.trimmed().isEmpty() ? fi.completeBaseName() : title.trimmed();
+    track.artist = artist.trimmed();
+    track.album = album.trimmed();
+    if (track.album.isEmpty())
+        track.album = fi.dir().dirName();
+    track.durationMs = 0;
+    track.fileSize = fi.size();
+    track.format = fi.suffix().toUpper();
+    track.added = QDateTime::currentDateTime();
+
+    m_all.append(track);
+    applyFilter();
+    save();
+}
+
 void LocalLibrary::importFolder(const QUrl &folderUrl)
 {
     if (!folderUrl.isLocalFile())
@@ -230,7 +255,7 @@ void LocalLibrary::processNext()
         m_currentPath.clear();
         m_watchdog->stop();
         m_reader->stop();
-        m_reader->setSource(QUrl());
+        // 不要清空 source：FFmpeg 后端在 stop 后反复 setSource(空 URL) 会崩溃。
         save();
         setScanning(false);
         emit importFinished(m_all.size(), 0);
