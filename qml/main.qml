@@ -7,6 +7,7 @@ import "components"
 
 ApplicationWindow {
     id: win
+    title: "KKMusicPlayer"
     width: 1280
     height: 800
     minimumWidth: 1080

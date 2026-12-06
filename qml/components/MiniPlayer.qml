@@ -111,7 +111,7 @@ Rectangle {
             Layout.preferredWidth: 170
             spacing: 4
             Label {
-                text: player.currentIndex >= 0 ? player.playlist.titleAt(player.currentIndex) : "Melody音乐"
+                text: player.currentIndex >= 0 ? player.playlist.titleAt(player.currentIndex) : "KKMusicPlayer"
                 color: win.textPrimary
                 font.bold: true
                 elide: Text.ElideRight

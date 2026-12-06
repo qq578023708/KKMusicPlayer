@@ -44,7 +44,7 @@ Rectangle {
                     }
                 }
                 Label {
-                    text: "Melody音乐"
+                    text: "KKMusicPlayer"
                     color: win.textPrimary
                     font.pixelSize: 16
                     font.bold: true
