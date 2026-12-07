@@ -323,17 +323,17 @@ static std::string g_token;
 static std::time_t g_tokenAt = 0;
 
 static const char *xinghaiClient() {
-    return "XingHaiMusicSource/v3.2.22 (Windows)";
+    return "XingHaiMusicSource/v3.2.23 (Windows)";
 }
 
-static std::string ensureBackendToken() {
-    if (!g_token.empty() && std::time(nullptr) - g_tokenAt < 240)
+static std::string ensureBackendToken(bool force = false) {
+    if (!force && !g_token.empty() && std::time(nullptr) - g_tokenAt < 240)
         return g_token;
     if (g_deviceId.empty())
         g_deviceId = "mmp-" + std::to_string(GetTickCount64()) + "-" +
                      std::to_string(std::rand() % 100000);
     const std::string url =
-        "https://yy1.zddyr.top/lx/api/token.php?device_id=" + urlEncode(g_deviceId);
+        "https://yy.kxwa.top/lx/api/token.php?device_id=" + urlEncode(g_deviceId);
     std::map<std::string, std::string> headers;
     headers["User-Agent"] = "lx-music";
     headers["X-Client"] = xinghaiClient();
@@ -350,46 +350,56 @@ static std::string ensureBackendToken() {
     return g_token;
 }
 
+// The server rejects tokens bound to another device/IP or past their lifetime.
+// Retry once with a freshly issued token instead of reporting a false failure.
+static bool backendTokenRejected(const mj::Value &root) {
+    const mj::Value *auth = root.get("auth");
+    if (!auth) return false;
+    if (auth->stringValue("device_id") == "untrusted-token") return true;
+    if (!auth->stringValue("tk_error").empty()) return true;
+    const mj::Value *mismatch = auth->get("tk_mismatch");
+    return mismatch && mismatch->type == mj::Value::Bool && mismatch->boolean;
+}
+
 // params must already contain "source" and source-specific identifiers.
 static std::string backendResolve(std::map<std::string, std::string> params,
                                    int bitrate, const char *tag) {
     params["quality"] = (bitrate >= 320) ? "320k" : "128k";
-    std::string token = ensureBackendToken();
-    std::map<std::string, std::string> headers;
-    headers["X-Client"] = xinghaiClient();
-    if (!token.empty()) headers["X-Token"] = token;
-
-    const char *hosts[] = {
-        "https://yy1.zddyr.top/lx/api/",
-        "https://yy.zddyr.top/lx/api/",
-        "https://zrcdy.dpdns.org/lx/api/",
-    };
     std::string query;
     for (const auto &kv : params) {
         if (!query.empty()) query += "&";
         query += urlEncode(kv.first) + "=" + urlEncode(kv.second);
     }
-    for (const char *host : hosts) {
+
+    // Old zddyr.top / dpdns.org hosts were seized by the registrar in 2026-12.
+    // Upstream now serves everything from yy.kxwa.top only.
+    const std::string host = "https://yy.kxwa.top/lx/api/";
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::map<std::string, std::string> headers;
+        headers["X-Client"] = xinghaiClient();
+        const std::string token = ensureBackendToken(attempt > 0);
+        if (!token.empty()) headers["X-Token"] = token;
+
         std::string body;
-        if (!httpGetEx(std::string(host) + "?" + query, std::string(), headers, body, 9000))
+        if (!httpGetEx(host + "?" + query, std::string(), headers, body, 9000))
             continue;
         mj::Value root;
         if (!mj::Parser(body).parse(root)) continue;
         const mj::Value *code = root.get("code");
         if (!code || code->asInt() != 200) {
             logMsg((std::string(tag) + ": backend said " + body.substr(0, 160)).c_str());
-            continue;
+            if (attempt == 0 && backendTokenRejected(root)) continue;
+            return std::string();
         }
         const std::string shortUrl = root.stringValue("url");
         if (shortUrl.empty()) continue;
-        // Signed short links live on the backend host; follow the 302.
-        if (shortUrl.find("zddyr.top") != std::string::npos ||
-            shortUrl.find("dpdns.org") != std::string::npos) {
-            const std::string finalUrl = httpRedirectLocation(shortUrl);
-            if (!finalUrl.empty()) {
-                logMsg((std::string(tag) + ": resolved full audio").c_str());
-                return finalUrl;
-            }
+        // The backend returns a signed short link on its own host; follow the
+        // 302 to verify the real CDN url (and avoid feeding a redirect to a
+        // second QMediaPlayer instance).
+        const std::string finalUrl = httpRedirectLocation(shortUrl);
+        if (!finalUrl.empty()) {
+            logMsg((std::string(tag) + ": resolved full audio").c_str());
+            return finalUrl;
         }
         return shortUrl;
     }

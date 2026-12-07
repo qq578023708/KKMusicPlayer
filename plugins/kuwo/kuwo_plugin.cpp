@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cctype>
+#include <ctime>
 
 #pragma comment(lib, "winhttp.lib")
 
@@ -147,6 +148,69 @@ static bool httpGet(const std::string &url, std::string &out, int timeoutMs = 80
 
     DWORD status = 0;
     DWORD len = sizeof(status);
+    if (ok) WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE |
+                                WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                                &status, &len, WINHTTP_NO_HEADER_INDEX);
+    out.clear();
+    if (ok && status == 200) {
+        DWORD avail = 0;
+        std::vector<char> buf(16384);
+        while (WinHttpQueryDataAvailable(request, &avail) && avail > 0) {
+            DWORD got = 0;
+            if (!WinHttpReadData(request, buf.data(), (DWORD)buf.size(), &got) || got == 0)
+                break;
+            out.append(buf.data(), got);
+        }
+    }
+    WinHttpCloseHandle(request);
+    WinHttpCloseHandle(connect);
+    WinHttpCloseHandle(session);
+    return ok && status == 200 && !out.empty();
+}
+
+// Same GET, but with explicit headers. The Xinghai backend now requires a
+// server-issued X-Token on every request; unauthenticated calls are rejected.
+static bool httpGetWithHeaders(const std::string &url,
+                               const std::map<std::string, std::string> &extra,
+                               std::string &out, int timeoutMs = 8000) {
+    URL_COMPONENTSW uc{};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t hostBuf[256]{}, pathBuf[8192]{};
+    uc.lpszHostName = hostBuf; uc.dwHostNameLength = 256;
+    uc.lpszUrlPath = pathBuf;  uc.dwUrlPathLength = 8192;
+    const std::wstring wurl(url.begin(), url.end());
+    if (!WinHttpCrackUrl(wurl.c_str(), 0, 0, &uc)) return false;
+    const bool secure = (uc.nScheme == INTERNET_SCHEME_HTTPS);
+
+    HINTERNET session = WinHttpOpen(L"ModernMusicPlayer/1.0 (KuwoPlugin)",
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!session) return false;
+    DWORD ms = static_cast<DWORD>(timeoutMs);
+    WinHttpSetTimeouts(session, ms, ms, ms, ms);
+    HINTERNET connect = WinHttpConnect(session, hostBuf,
+        secure ? INTERNET_DEFAULT_HTTPS_PORT : INTERNET_DEFAULT_HTTP_PORT, 0);
+    if (!connect) { WinHttpCloseHandle(session); return false; }
+
+    HINTERNET request = WinHttpOpenRequest(connect, L"GET", pathBuf, nullptr,
+        WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0);
+    if (!request) { WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false; }
+    DWORD flags = WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE;
+    WinHttpSetOption(request, WINHTTP_OPTION_DECOMPRESSION, &flags, sizeof(flags));
+
+    std::map<std::string, std::string> all;
+    all["User-Agent"] = "lx-music";
+    all["Accept"] = "*/*";
+    for (const auto &kv : extra) all[kv.first] = kv.second;
+    std::wstring headers;
+    for (const auto &kv : all)
+        headers += std::wstring(kv.first.begin(), kv.first.end()) + L": " +
+                   std::wstring(kv.second.begin(), kv.second.end()) + L"\r\n";
+
+    bool ok = WinHttpSendRequest(request, headers.c_str(), (DWORD)-1,
+                                 WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+    if (ok) ok = WinHttpReceiveResponse(request, nullptr);
+    DWORD status = 0, len = sizeof(status);
     if (ok) WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE |
                                 WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                                 &status, &len, WINHTTP_NO_HEADER_INDEX);
@@ -459,48 +523,93 @@ static std::string httpRedirectLocation(const std::string &url) {
     return result;
 }
 
+// -------------------------------------------------------------- Xinghai auth
+static std::string g_deviceId;
+static std::string g_token;
+static std::time_t g_tokenAt = 0;
+
+static const char *xinghaiClient() {
+    return "XingHaiMusicSource/v3.2.23 (Windows)";
+}
+
+static std::string ensureBackendToken(bool force = false) {
+    if (!force && !g_token.empty() && std::time(nullptr) - g_tokenAt < 240)
+        return g_token;
+    if (g_deviceId.empty())
+        g_deviceId = "mmp-" + std::to_string(GetTickCount64()) + "-" +
+                     std::to_string(std::rand() % 100000);
+    const std::string url =
+        "https://yy.kxwa.top/lx/api/token.php?device_id=" + urlEncode(g_deviceId);
+    std::map<std::string, std::string> headers;
+    headers["User-Agent"] = "lx-music";
+    headers["X-Client"] = xinghaiClient();
+    std::string body;
+    if (!httpGetWithHeaders(url, headers, body, 8000)) return std::string();
+    mj::Value root;
+    if (!mj::Parser(body).parse(root)) return std::string();
+    const mj::Value *data = root.get("data");
+    const std::string token = data ? data->stringValue("token") : std::string();
+    if (!token.empty()) {
+        g_token = token;
+        g_tokenAt = std::time(nullptr);
+    }
+    return g_token;
+}
+
+static bool backendTokenRejected(const mj::Value &root) {
+    const mj::Value *auth = root.get("auth");
+    if (!auth) return false;
+    if (auth->stringValue("device_id") == "untrusted-token") return true;
+    if (!auth->stringValue("tk_error").empty()) return true;
+    const mj::Value *mismatch = auth->get("tk_mismatch");
+    return mismatch && mismatch->type == mj::Value::Bool && mismatch->boolean;
+}
+
 // Resolve via the Xinghai unified backend. It returns a signed short link
 // (kwplay.php?mid=...&q=...&ts=...&s=...) that 302-redirects to the real
 // full-length audio on Kuwo's CDN. The old anti.s endpoint only serves
 // ~11-second preview fragments regardless of which parameters are supplied.
 static std::string resolveViaBackend(const std::string &id, int32_t bitrate) {
     const char *quality = (bitrate >= 320) ? "320k" : "128k";
-    const char *hosts[] = {
-        "https://yy1.zddyr.top/lx/api/",
-        "https://yy.zddyr.top/lx/api/",
-        "https://zrcdy.dpdns.org/lx/api/",
-    };
-
     TrackMeta meta;
     auto it = g_trackMeta.find(id);
     if (it != g_trackMeta.end()) meta = it->second;
 
-    for (const char *host : hosts) {
-        std::string url = std::string(host) +
-            "?source=kw&name=" + urlEncode(meta.name) +
-            "&singer=" + urlEncode(meta.singer) +
-            "&songmid=" + urlEncode(id) +
-            "&interval=" + urlEncode(meta.interval) +
-            "&albumName=" + urlEncode(meta.album) +
-            "&quality=" + quality;
+    const std::string query =
+        "source=kw&name=" + urlEncode(meta.name) +
+        "&singer=" + urlEncode(meta.singer) +
+        "&songmid=" + urlEncode(id) +
+        "&interval=" + urlEncode(meta.interval) +
+        "&albumName=" + urlEncode(meta.album) +
+        "&quality=" + quality;
+    const std::string host = "https://yy.kxwa.top/lx/api/";
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::map<std::string, std::string> headers;
+        headers["X-Client"] = xinghaiClient();
+        const std::string token = ensureBackendToken(attempt > 0);
+        if (!token.empty()) headers["X-Token"] = token;
+
         std::string body;
-        if (!httpGet(url, body, 8000)) continue;
+        if (!httpGetWithHeaders(host + "?" + query, headers, body, 9000)) continue;
         mj::Value root;
         if (!mj::Parser(body).parse(root)) continue;
         const mj::Value *code = root.get("code");
-        if (!code || code->asInt() != 200) continue;
+        if (!code || code->asInt() != 200) {
+            logMsg(("kuwo: backend said " + body.substr(0, 160)).c_str());
+            if (attempt == 0 && backendTokenRejected(root)) continue;
+            return std::string();
+        }
         const std::string shortUrl = root.stringValue("url");
         if (shortUrl.empty()) continue;
 
-        // The signed short link 302s to the real CDN url. We may hand the
-        // short link straight to QMediaPlayer (it follows redirects), but
-        // resolving here also lets us log and verify the final full-length url.
+        // The signed short link 302s to the real CDN url. Resolving here also
+        // lets us verify that the result is a full-length link, not a preview.
         const std::string finalUrl = httpRedirectLocation(shortUrl);
         if (!finalUrl.empty()) {
             logMsg(("kuwo: backend resolved full audio: " + finalUrl).c_str());
             return finalUrl;
         }
-        // Short link itself is still playable if Location query failed.
         return shortUrl;
     }
     return std::string();

@@ -69,6 +69,32 @@ void PlaylistModel::clear()
     emit countChanged();
 }
 
+bool PlaylistModel::moveTrack(int from, int to)
+{
+    if (from < 0 || from >= m_tracks.size() || to < 0 || to >= m_tracks.size() ||
+        from == to)
+        return false;
+
+    // QAbstractItemModel::beginMoveRows 的 destinationChild 是"移动前"坐标系里的
+    // 插入位置；向下移动时要 +1，QVector::move 用的是移动后的目标下标。
+    const int destination = (from < to) ? to + 1 : to;
+    beginMoveRows(QModelIndex(), from, from, QModelIndex(), destination);
+    m_tracks.move(from, to);
+    endMoveRows();
+    return true;
+}
+
+bool PlaylistModel::removeTrack(int index)
+{
+    if (index < 0 || index >= m_tracks.size())
+        return false;
+    beginRemoveRows(QModelIndex(), index, index);
+    m_tracks.remove(index);
+    endRemoveRows();
+    emit countChanged();
+    return true;
+}
+
 QUrl PlaylistModel::urlAt(int index) const
 {
     if (index < 0 || index >= m_tracks.size())

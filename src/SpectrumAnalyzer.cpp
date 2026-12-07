@@ -11,7 +11,9 @@
 
 namespace {
 
-constexpr int kFftSize = 2048;
+// FFT 窗口固定取 1024 个采样点。单次 QAudioBuffer 通常不足这个长度，
+// 由 m_history 滚动累积后再做变换，避免补零造成的频谱失真。
+constexpr int kFftSize = 1024;
 constexpr int kBands = 96;
 constexpr double kPi = 3.14159265358979323846;
 
@@ -139,8 +141,9 @@ void SpectrumAnalyzer::onAudioBuffer(const QAudioBuffer &buffer)
 
     inPlaceFft(samples);
 
-    // 收窄采样范围：极低频（40Hz 以下）能量集中容易顶格，高频尾段几乎无能量。
-    const double minFrequency = 80.0;
+    // 收窄采样范围：极低频能量集中容易顶格，高频尾段几乎无能量。
+    // 起始频率按对数跨度累计上移约 30%（80Hz -> 340Hz），减少低频区域占比。
+    const double minFrequency = 340.0;
     const double maxFrequency = 10000.0;
     const double scale = maxFrequency / minFrequency;
 

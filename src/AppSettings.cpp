@@ -15,6 +15,11 @@ int AppSettings::closeAction() const
     return m_settings.value(QStringLiteral("general/closeAction"), Exit).toInt();
 }
 
+bool AppSettings::floatingBarOnTop() const
+{
+    return m_settings.value(QStringLiteral("general/floatingBarOnTop"), true).toBool();
+}
+
 void AppSettings::setTheme(int value)
 {
     if (value != Light && value != Dark)
@@ -35,6 +40,15 @@ void AppSettings::setCloseAction(int value)
     m_settings.setValue(QStringLiteral("general/closeAction"), value);
     m_settings.sync();
     emit closeActionChanged();
+}
+
+void AppSettings::setFloatingBarOnTop(bool value)
+{
+    if (floatingBarOnTop() == value)
+        return;
+    m_settings.setValue(QStringLiteral("general/floatingBarOnTop"), value);
+    m_settings.sync();
+    emit floatingBarOnTopChanged();
 }
 
 bool AppSettings::pluginEnabled(const QString &id, bool defaultValue) const

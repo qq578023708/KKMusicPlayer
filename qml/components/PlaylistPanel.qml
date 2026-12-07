@@ -48,6 +48,14 @@ Item {
                     font.pixelSize: 11
                 }
                 Item { Layout.fillWidth: true }
+                SmallButton {
+                    text: "清空"
+                    visible: player.playlist.count > 0
+                    onClicked: {
+                        player.resetPlaylist()
+                        win.showToast("播放列表已清空")
+                    }
+                }
                 IconButton {
                     icon: "x"
                     tooltipText: "关闭"
@@ -78,10 +86,20 @@ Item {
                         color: rowArea.containsMouse ? win.bgHover
                              : (player.currentIndex === index ? win.accentSoft : "transparent")
                     }
+                    MouseArea {
+                        id: rowArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            player.playIndex(index)
+                            win.nowPlaying = false
+                        }
+                    }
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 14
-                        anchors.rightMargin: 14
+                        anchors.rightMargin: 8
                         spacing: 10
                         Label {
                             Layout.preferredWidth: 30
@@ -108,15 +126,39 @@ Item {
                                 elide: Text.ElideRight
                             }
                         }
-                    }
-                    MouseArea {
-                        id: rowArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            player.playIndex(index)
-                            win.nowPlaying = false
+                        // 悬停时显示队列操作；放在 MouseArea 之后绘制，点击不会触发播放。
+                        RowLayout {
+                            spacing: 0
+                            visible: rowArea.containsMouse
+                            IconButton {
+                                icon: "chevron-down"
+                                rotation: 180
+                                tooltipText: "上移"
+                                iconSize: 13
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                enabled: index > 0
+                                opacity: enabled ? 1 : 0.25
+                                onClicked: player.movePlaylistTrack(index, index - 1)
+                            }
+                            IconButton {
+                                icon: "chevron-down"
+                                tooltipText: "下移"
+                                iconSize: 13
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                enabled: index < player.playlist.count - 1
+                                opacity: enabled ? 1 : 0.25
+                                onClicked: player.movePlaylistTrack(index, index + 1)
+                            }
+                            IconButton {
+                                icon: "trash-2"
+                                tooltipText: "从队列移除"
+                                iconSize: 13
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                onClicked: player.removePlaylistTrack(index)
+                            }
                         }
                     }
                 }

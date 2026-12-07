@@ -66,9 +66,8 @@ Rectangle {
                     width: 34
                     height: 34
 
-                    readonly property url coverSource: player.currentIndex >= 0
-                        ? player.circularCoverUrl(player.playlist.coverUrlAt(player.currentIndex))
-                        : ""
+                    // C++ 侧负责缓存/异步生成，完成后通过 coverChanged 刷新绑定
+                    readonly property url coverSource: player.circularCover
 
                     CircleImage {
                         anchors.fill: parent
@@ -170,6 +169,15 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 6
+                IconButton {
+                    icon: player.playMode === 3 ? "shuffle" : "repeat"
+                    tooltipText: "播放模式：" + player.playModeName + "（点击切换）"
+                    iconSize: 15
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    active: player.playMode !== 0
+                    onClicked: player.cyclePlayMode()
+                }
                 IconButton {
                     icon: "skip-back"
                     tooltipText: "上一首"

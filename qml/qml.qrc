@@ -4,6 +4,7 @@
         <file>components/HomeView.qml</file>
         <file>components/IconButton.qml</file>
         <file>components/CircleImage.qml</file>
+        <file>components/FloatingPlayerBar.qml</file>
         <file>components/LibraryView.qml</file>
         <file>components/LocalLibraryView.qml</file>
         <file>components/LyricsView.qml</file>
@@ -22,6 +23,7 @@
         <file>components/Sidebar.qml</file>
         <file>components/SmallButton.qml</file>
         <file>components/SpectrumCanvas.qml</file>
+        <file>components/WaveParticleCanvas.qml</file>
         <file>components/ThemeCard.qml</file>
         <file>components/TitleBar.qml</file>
         <file>icons/app.png</file>

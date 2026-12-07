@@ -6,7 +6,6 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -15,6 +14,7 @@
 #include <QNetworkRequest>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
@@ -23,7 +23,8 @@ PlayerController::PlayerController(QObject *parent)
     : QObject(parent),
       m_player(new QMediaPlayer(this)),
       m_audioOutput(new QAudioOutput(this)),
-      m_mediaDevices(new QMediaDevices(this))
+      m_mediaDevices(new QMediaDevices(this)),
+      m_network(new QNetworkAccessManager(this))
 {
     m_player->setAudioOutput(m_audioOutput);
     m_audioOutput->setVolume(0.7);
@@ -37,6 +38,18 @@ PlayerController::PlayerController(QObject *parent)
     m_logTimer->setInterval(2000);
     connect(m_logTimer, &QTimer::timeout, this, &PlayerController::logProgressTick);
     m_logTimer->start();
+
+    // 只在直连网络源播放时监控：网络断开或播放位置长时间冻结就提示用户。
+    m_netMonitorTimer = new QTimer(this);
+    m_netMonitorTimer->setInterval(1000);
+    connect(m_netMonitorTimer, &QTimer::timeout,
+            this, &PlayerController::checkNetworkStall);
+    QNetworkInformation::loadBackendByFeatures(
+        QNetworkInformation::Features{QNetworkInformation::Feature::Reachability});
+    if (QNetworkInformation *netInfo = QNetworkInformation::instance()) {
+        connect(netInfo, &QNetworkInformation::reachabilityChanged,
+                this, &PlayerController::onNetworkReachabilityChanged);
+    }
 
     connect(m_mediaDevices, &QMediaDevices::audioOutputsChanged,
             this, &PlayerController::refreshAudioDevices);
@@ -57,7 +70,8 @@ PlayerController::PlayerController(QObject *parent)
                              .arg(m_player->position())
                              .arg(m_player->duration())
                              .arg(m_player->isPlaying()));
-                if (status == QMediaPlayer::EndOfMedia && m_playlist.count() > 1)
+                // 让 next() 根据播放模式决定：单曲循环重播、顺序播放停在末尾。
+                if (status == QMediaPlayer::EndOfMedia && m_playlist.count() > 0)
                     next();
             });
     connect(m_player, &QMediaPlayer::errorOccurred,
@@ -67,7 +81,13 @@ PlayerController::PlayerController(QObject *parent)
                              .arg(message)
                              .arg(m_player->position())
                              .arg(m_player->duration()));
-                emit errorChanged(message);
+                if (error == QMediaPlayer::NetworkError) {
+                    // 网络类错误单独走网络提示通道，避免误导成普通播放失败。
+                    logEvent(QStringLiteral("network error, notifying user"));
+                    emit playbackIssue(QStringLiteral("网络连接异常，播放已中断：") + message);
+                } else {
+                    emit errorChanged(message);
+                }
             });
     connect(m_player, &QMediaPlayer::playingChanged,
             this, [this](bool playing) {
@@ -107,6 +127,51 @@ qreal PlayerController::volume() const
 int PlayerController::currentIndex() const
 {
     return m_currentIndex;
+}
+
+int PlayerController::playMode() const
+{
+    return m_playMode;
+}
+
+QString PlayerController::playModeName() const
+{
+    switch (m_playMode) {
+    case LoopAll:   return QStringLiteral("列表循环");
+    case LoopOne:   return QStringLiteral("单曲循环");
+    case Shuffle:   return QStringLiteral("随机播放");
+    case Sequential:
+    default:        return QStringLiteral("顺序播放");
+    }
+}
+
+void PlayerController::setPlayMode(int mode)
+{
+    if (mode < Sequential || mode > Shuffle || mode == m_playMode)
+        return;
+    m_playMode = mode;
+    logEvent(QStringLiteral("playMode=%1 (%2)").arg(m_playMode).arg(playModeName()));
+    emit playModeChanged();
+}
+
+void PlayerController::cyclePlayMode()
+{
+    setPlayMode((m_playMode + 1) % 4);
+}
+
+void PlayerController::toggleShuffle()
+{
+    setPlayMode(m_playMode == Shuffle ? Sequential : Shuffle);
+}
+
+void PlayerController::cycleRepeatMode()
+{
+    if (m_playMode == LoopAll)
+        setPlayMode(LoopOne);
+    else if (m_playMode == LoopOne)
+        setPlayMode(Sequential);
+    else
+        setPlayMode(LoopAll);
 }
 
 PlaylistModel *PlayerController::playlist()
@@ -186,12 +251,27 @@ void PlayerController::setSource(const QUrl &url)
                  .arg(url.toString(QUrl::FullyEncoded))
                  .arg(m_currentTrackId)
                  .arg(m_currentTrackPluginId));
+    resetNetworkMonitor();
+    const QString scheme = url.scheme();
+    m_remoteSource = (scheme.compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0 ||
+                      scheme.compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0);
     m_player->setSource(url);
+    if (m_remoteSource && m_player->isPlaying()) {
+        m_sourceStarted.restart();
+        m_netMonitorTimer->start();
+    }
     emit sourceChanged();
 }
 
 void PlayerController::setPosition(qint64 ms)
 {
+    // 用户拖动进度时重新计时，避免把缓冲阶段误判成卡顿。
+    if (m_remoteSource) {
+        m_sourceStarted.restart();
+        m_lastNetPos = -1;
+        m_stallSeconds = 0;
+        m_stallNotified = false;
+    }
     m_player->setPosition(ms);
 }
 
@@ -226,6 +306,14 @@ void PlayerController::setCurrentIndex(int index)
     const QString pluginId = m_playlist.pluginIdAt(index);
     QUrl url = m_playlist.urlAt(index);
 
+    // 曲目信息/封面与是否异步下载无关，先更新，保证界面立即响应。
+    if (m_currentTrackId != trackId || m_currentTrackPluginId != pluginId) {
+        m_currentTrackId = trackId;
+        m_currentTrackPluginId = pluginId;
+        emit currentTrackIdChanged(trackId);
+    }
+    refreshCircularCover();
+
     // Online tracks have a plugin track id but no direct file url. Resolve the
     // real playable url through the SAME plugin that produced the track.
     // Using an arbitrary "best" plugin here can silently pick a demo plugin.
@@ -234,21 +322,13 @@ void PlayerController::setCurrentIndex(int index)
         emit sourceChanged();
         const QString resolved = m_pluginHost->resolveUrl(pluginId, trackId, 320);
         if (!resolved.isEmpty()) {
-            // Cache the full audio locally first. Qt's direct network-stream
-            // playback can freeze mid-track (BufferedMedia + playing=1 but
-            // position stops), which is exactly the reported "stops halfway".
-            const QString local = toLocalCache(resolved, trackId);
-            url = QUrl::fromUserInput(local.isEmpty() ? resolved : local);
+            // 只用直连方案：取到链就交给 QMediaPlayer，不再等待整首下载。
+            url = QUrl::fromUserInput(resolved);
         } else {
             emit errorChanged(QStringLiteral("无法获取播放地址: ") + trackId);
         }
     }
 
-    if (m_currentTrackId != trackId || m_currentTrackPluginId != pluginId) {
-        m_currentTrackId = trackId;
-        m_currentTrackPluginId = pluginId;
-        emit currentTrackIdChanged(trackId);
-    }
     setSource(url);
 }
 
@@ -260,8 +340,17 @@ void PlayerController::play()
                  .arg(static_cast<int>(m_player->mediaStatus())));
     if (!m_player->source().isEmpty()) {
         m_player->play();
+        if (m_remoteSource) {
+            m_sourceStarted.restart();
+            m_lastNetPos = -1;
+            m_stallSeconds = 0;
+            m_stallNotified = false;
+            m_netMonitorTimer->start();
+        }
     } else if (m_playlist.count() > 0) {
-        playIndex(0);
+        // source 为空说明取链/缓存失败，重试当前曲目。playIndex() 现在只调
+        // startPlayback()，不会再回到 play()，因此不存在无限递归。
+        playIndex(m_currentIndex < 0 ? 0 : m_currentIndex);
     }
 }
 
@@ -269,6 +358,7 @@ void PlayerController::pause()
 {
     logEvent(QStringLiteral("call pause() pos=%1 dur=%2").arg(m_player->position())
                  .arg(m_player->duration()));
+    m_netMonitorTimer->stop();
     m_player->pause();
 }
 
@@ -276,14 +366,47 @@ void PlayerController::stop()
 {
     logEvent(QStringLiteral("call stop() pos=%1 dur=%2").arg(m_player->position())
                  .arg(m_player->duration()));
+    resetNetworkMonitor();
     m_player->stop();
 }
 
 void PlayerController::next()
 {
-    if (m_playlist.count() == 0)
+    const int count = m_playlist.count();
+    if (count == 0)
         return;
-    playIndex((m_currentIndex + 1) % m_playlist.count());
+
+    if (m_playMode == LoopOne && m_currentIndex >= 0) {
+        logEvent(QStringLiteral("repeat one: restart current track"));
+        m_player->setPosition(0);
+        if (!m_player->isPlaying())
+            m_player->play();
+        return;
+    }
+
+    int nextIndex = -1;
+    if (m_playMode == Shuffle && count > 1) {
+        // 优先选不同于当前的曲目，避免伪随机原地不动。
+        for (int attempt = 0; attempt < 10 && nextIndex < 0; ++attempt) {
+            const int candidate = QRandomGenerator::global()->bounded(count);
+            if (candidate != m_currentIndex)
+                nextIndex = candidate;
+        }
+        if (nextIndex < 0)
+            nextIndex = (m_currentIndex + 1) % count;
+    } else {
+        nextIndex = m_currentIndex + 1;
+        if (nextIndex >= count) {
+            if (m_playMode == Sequential) {
+                // 顺序播放到末尾就停住，不回头。
+                logEvent(QStringLiteral("sequential playback finished"));
+                m_player->stop();
+                return;
+            }
+            nextIndex = 0; // 列表循环
+        }
+    }
+    playIndex(nextIndex);
 }
 
 void PlayerController::previous()
@@ -307,7 +430,15 @@ void PlayerController::playIndex(int index)
         emit currentIndexChanged();
     }
     setCurrentIndex(index);
-    m_player->play();
+    // 不调用 play()：play() 在 source 为空时会回掉 playIndex(0)，
+    // 取链失败时会形成无限递归。这里直接尝试起播即可。
+    startPlayback();
+}
+
+void PlayerController::startPlayback()
+{
+    if (!m_player->source().isEmpty())
+        m_player->play();
 }
 
 QString PlayerController::currentTrackPluginId() const
@@ -317,6 +448,7 @@ QString PlayerController::currentTrackPluginId() const
 
 void PlayerController::resetPlaylist()
 {
+    resetNetworkMonitor();
     m_player->stop();
     m_playlist.clear();
     m_currentIndex = -1;
@@ -324,7 +456,58 @@ void PlayerController::resetPlaylist()
     m_currentTrackPluginId.clear();
     emit currentIndexChanged();
     emit currentTrackIdChanged(QString());
+    refreshCircularCover();
     setSource(QUrl());
+}
+
+void PlayerController::movePlaylistTrack(int from, int to)
+{
+    if (!m_playlist.moveTrack(from, to))
+        return;
+    // 当前曲目只是位置变化，source/trackId 都不变，只修正索引。
+    int newIndex = m_currentIndex;
+    if (from == m_currentIndex)
+        newIndex = to;
+    else if (from < m_currentIndex && to >= m_currentIndex)
+        --newIndex;
+    else if (from > m_currentIndex && to <= m_currentIndex)
+        ++newIndex;
+    if (newIndex != m_currentIndex) {
+        m_currentIndex = newIndex;
+        emit currentIndexChanged();
+    }
+    logEvent(QStringLiteral("moveTrack %1 -> %2, currentIndex=%3")
+                 .arg(from).arg(to).arg(m_currentIndex));
+}
+
+void PlayerController::removePlaylistTrack(int index)
+{
+    if (index < 0 || index >= m_playlist.count())
+        return;
+    const bool removingCurrent = (index == m_currentIndex);
+    m_playlist.removeTrack(index);
+    logEvent(QStringLiteral("removeTrack=%1 wasCurrent=%2").arg(index).arg(removingCurrent));
+
+    if (removingCurrent) {
+        // 删除正在播放的曲目：停止播放，顺延选中下一首但不自动起播。
+        resetNetworkMonitor();
+        m_player->stop();
+        const int next = qMin(index, m_playlist.count() - 1);
+        m_currentIndex = next;
+        const QString trackId = (next >= 0) ? m_playlist.trackIdAt(next) : QString();
+        const QString pluginId = (next >= 0) ? m_playlist.pluginIdAt(next) : QString();
+        if (m_currentTrackId != trackId || m_currentTrackPluginId != pluginId) {
+            m_currentTrackId = trackId;
+            m_currentTrackPluginId = pluginId;
+            emit currentTrackIdChanged(trackId);
+        }
+        refreshCircularCover();
+        setSource(QUrl());
+        emit currentIndexChanged();
+    } else if (index < m_currentIndex) {
+        --m_currentIndex;
+        emit currentIndexChanged();
+    }
 }
 
 void PlayerController::addFileUrl(const QUrl &url)
@@ -362,72 +545,63 @@ void PlayerController::logEvent(const QString &message)
     out << ts << QStringLiteral(" ") << message << Qt::endl;
 }
 
-QString PlayerController::toLocalCache(const QString &remoteUrl, const QString &cacheKey)
+void PlayerController::resetNetworkMonitor()
 {
-    if (remoteUrl.isEmpty())
-        return QString();
-    if (!remoteUrl.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) &&
-        !remoteUrl.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive))
-        return remoteUrl; // already a local file url
+    if (m_netMonitorTimer)
+        m_netMonitorTimer->stop();
+    m_remoteSource = false;
+    m_lastNetPos = -1;
+    m_stallSeconds = 0;
+    m_stallNotified = false;
+    m_offlineNotified = false;
+}
 
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    if (dir.isEmpty())
-        dir = QDir::tempPath();
-    dir = QDir(dir).filePath(QStringLiteral("ModernMusicPlayer/audio"));
-    QDir().mkpath(dir);
-
-    // Sanitize the key into a safe filename.
-    QString name = cacheKey;
-    for (QChar c : name) {
-        if (!c.isLetterOrNumber() && c != QLatin1Char('_') && c != QLatin1Char('-'))
-            c = QLatin1Char('_');
+void PlayerController::checkNetworkStall()
+{
+    if (!m_remoteSource || !m_player->isPlaying()) {
+        m_stallSeconds = 0;
+        return;
     }
-    if (name.isEmpty())
-        name = QStringLiteral("track");
-    const QString path = QDir(dir).filePath(name + QStringLiteral(".mp3"));
+    // 起播/恢复播放后给 8 秒缓冲宽限，避免正常加载被误判为卡顿。
+    if (m_sourceStarted.elapsed() < 8000)
+        return;
 
-    // Cache hit: reuse a non-trivial file.
-    QFileInfo existing(path);
-    if (existing.exists() && existing.size() > 4096) {
-        logEvent(QStringLiteral("cache hit key=%1 path=%2").arg(cacheKey, path));
-        return QUrl::fromLocalFile(path).toString();
-    }
-
-    logEvent(QStringLiteral("cache download start key=%1 url=%2")
-                 .arg(cacheKey, remoteUrl));
-    QNetworkAccessManager manager;
-    QNetworkRequest request{remoteUrl};
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = manager.get(request);
-
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-
-    const bool ok = (reply->error() == QNetworkReply::NoError);
-    QByteArray data;
-    if (ok)
-        data = reply->readAll();
-    const QString err = reply->errorString();
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    reply->deleteLater();
-
-    if (!ok || data.size() <= 4096) {
-        logEvent(QStringLiteral("cache download FAIL key=%1 status=%2 err=%3")
-                     .arg(cacheKey).arg(status).arg(err));
-        return QString(); // caller falls back to the remote URL
+    const qint64 pos = m_player->position();
+    if (pos != m_lastNetPos) {
+        m_lastNetPos = pos;
+        m_stallSeconds = 0;
+        if (m_stallNotified) {
+            m_stallNotified = false;
+            emit playbackIssue(QStringLiteral("网络已恢复，播放继续"));
+            logEvent(QStringLiteral("network playback recovered pos=%1").arg(pos));
+        }
+        return;
     }
 
-    QFile out(path);
-    if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size()) {
-        logEvent(QStringLiteral("cache write FAIL key=%1 path=%2").arg(cacheKey, path));
-        return QString();
+    if (++m_stallSeconds < 5 || m_stallNotified)
+        return;
+
+    m_stallNotified = true;
+    logEvent(QStringLiteral("network stall pos=%1 status=%2, notifying user")
+                 .arg(pos).arg(static_cast<int>(m_player->mediaStatus())));
+    emit playbackIssue(QStringLiteral("网络卡顿，播放已停止推进，请检查网络或稍后重试"));
+}
+
+void PlayerController::onNetworkReachabilityChanged(QNetworkInformation::Reachability reachability)
+{
+    if (reachability == QNetworkInformation::Reachability::Disconnected) {
+        logEvent(QStringLiteral("network reachability=Disconnected"));
+        if (m_remoteSource && (m_player->isPlaying() || m_netMonitorTimer->isActive()) &&
+            !m_offlineNotified) {
+            m_offlineNotified = true;
+            emit playbackIssue(QStringLiteral("网络连接已断开，播放可能中断，请检查网络后重试"));
+        }
+        return;
     }
-    out.close();
-    logEvent(QStringLiteral("cache download done key=%1 bytes=%2 path=%3")
-                 .arg(cacheKey).arg(data.size()).arg(path));
-    return QUrl::fromLocalFile(path).toString();
+    if (m_offlineNotified && reachability != QNetworkInformation::Reachability::Unknown) {
+        m_offlineNotified = false;
+        emit playbackIssue(QStringLiteral("网络已恢复，播放继续"));
+    }
 }
 
 void PlayerController::logProgressTick()
@@ -445,15 +619,39 @@ void PlayerController::logProgressTick()
                  .arg(m_currentTrackId));
 }
 
+QString PlayerController::circularCover() const
+{
+    return m_circularCover;
+}
+
 QString PlayerController::circularCoverUrl(const QString &remoteUrl)
 {
     if (remoteUrl.isEmpty())
         return QString();
-    const QUrl local = toCircularCover(QUrl(remoteUrl));
-    return local.isEmpty() ? QString() : local.toString();
+
+    // 统一做一次 URL 规范化，保证请求 URL 与 playlist 中的源字符串可比较。
+    const QString source = QUrl(remoteUrl).toString();
+    const QUrl local = makeCircularCover(QUrl(source));
+    if (!local.isEmpty())
+        return local.toString();
+
+    // 远程且缓存未命中：后台下载，返回空让 QML 先显示占位；
+    // 完成后 coverChanged 通知绑定重新求值。
+    const bool isRemote = source.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) ||
+                          source.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive);
+    if (isRemote && !m_pendingCovers.contains(source)) {
+        m_pendingCovers.insert(source);
+        QNetworkRequest request{QUrl(source)};
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkReply *reply = m_network->get(request);
+        connect(reply, &QNetworkReply::finished,
+                this, &PlayerController::onCoverDownloadFinished);
+    }
+    return QString();
 }
 
-QUrl PlayerController::toCircularCover(const QUrl &remoteUrl)
+QUrl PlayerController::makeCircularCover(const QUrl &remoteUrl) const
 {
     if (remoteUrl.isEmpty())
         return QUrl();
@@ -462,58 +660,84 @@ QUrl PlayerController::toCircularCover(const QUrl &remoteUrl)
     const bool isRemote = source.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) ||
                           source.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive);
     if (!isRemote)
-        return remoteUrl; // already local
+        return remoteUrl; // 本地文件直接显示
+
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (dir.isEmpty())
+        dir = QDir::tempPath();
+    dir = QDir(dir).filePath(QStringLiteral("ModernMusicPlayer/covers"));
+
+    const QByteArray key = QCryptographicHash::hash(source.toUtf8(),
+                                                    QCryptographicHash::Md5).toHex();
+    const QString path = QDir(dir).filePath(QString::fromLatin1(key) + QStringLiteral(".png"));
+    if (QFileInfo::exists(path))
+        return QUrl::fromLocalFile(path);
+    return QUrl();
+}
+
+void PlayerController::refreshCircularCover()
+{
+    const QString source = (m_currentIndex >= 0)
+        ? m_playlist.coverUrlAt(m_currentIndex) : QString();
+    const QString value = circularCoverUrl(source);
+    if (m_circularCover != value) {
+        m_circularCover = value;
+        emit coverChanged();
+    }
+}
+
+void PlayerController::onCoverDownloadFinished()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply)
+        return;
+    const QString source = reply->url().toString();
+    m_pendingCovers.remove(source);
+    const bool ok = reply->error() == QNetworkReply::NoError;
+    QByteArray data = ok ? reply->readAll() : QByteArray();
+    reply->deleteLater();
+    if (!ok || data.isEmpty())
+        return;
 
     QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     if (dir.isEmpty())
         dir = QDir::tempPath();
     dir = QDir(dir).filePath(QStringLiteral("ModernMusicPlayer/covers"));
     QDir().mkpath(dir);
-
-    // Stable cache filename from the URL.
     const QByteArray key = QCryptographicHash::hash(source.toUtf8(),
                                                     QCryptographicHash::Md5).toHex();
     const QString path = QDir(dir).filePath(QString::fromLatin1(key) + QStringLiteral(".png"));
-    if (QFileInfo::exists(path))
-        return QUrl::fromLocalFile(path);
 
-    QNetworkAccessManager manager;
-    QNetworkRequest request{remoteUrl};
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    QNetworkReply *reply = manager.get(request);
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    loop.exec();
-    const bool ok = (reply->error() == QNetworkReply::NoError);
-    QByteArray data = ok ? reply->readAll() : QByteArray();
-    reply->deleteLater();
-    if (!ok || data.isEmpty())
-        return QUrl();
+    if (!QFileInfo::exists(path)) {
+        QImage src;
+        if (!src.loadFromData(data))
+            return;
+        // Center crop to a square, then render into a transparent PNG through
+        // an antialiased circular clip (same visual result as before).
+        const int side = std::min(src.width(), src.height());
+        const QRect square((src.width() - side) / 2, (src.height() - side) / 2, side, side);
+        const int size = 512;
+        QImage out(size, size, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        QPainter painter(&out);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        QPainterPath clipPath;
+        clipPath.addEllipse(QRectF(0.5, 0.5, size - 1, size - 1));
+        painter.setClipPath(clipPath);
+        painter.drawImage(QRect(0, 0, size, size), src, square);
+        painter.end();
+        if (!out.save(path, "PNG"))
+            return;
+    }
 
-    QImage src;
-    if (!src.loadFromData(data))
-        return QUrl();
-
-    // Center crop to a square, then render into a transparent PNG through an
-    // antialiased circular clip. QPainter's clip path + Antialiasing gives a
-    // mathematically smooth edge, independent of display size.
-    const int side = std::min(src.width(), src.height());
-    const QRect square((src.width() - side) / 2, (src.height() - side) / 2, side, side);
-    const int size = 512;
-    QImage out(size, size, QImage::Format_ARGB32_Premultiplied);
-    out.fill(Qt::transparent);
-
-    QPainter painter(&out);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    QPainterPath clipPath;
-    clipPath.addEllipse(QRectF(0.5, 0.5, size - 1, size - 1));
-    painter.setClipPath(clipPath);
-    painter.drawImage(QRect(0, 0, size, size), src, square);
-    painter.end();
-
-    if (!out.save(path, "PNG"))
-        return QUrl();
-    return QUrl::fromLocalFile(path);
+    const QString current = QUrl((m_currentIndex >= 0)
+        ? m_playlist.coverUrlAt(m_currentIndex) : QString()).toString();
+    if (current == source) {
+        const QString value = QUrl::fromLocalFile(path).toString();
+        if (m_circularCover != value) {
+            m_circularCover = value;
+            emit coverChanged();
+        }
+    }
 }

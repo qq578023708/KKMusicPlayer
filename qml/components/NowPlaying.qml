@@ -6,11 +6,22 @@ import QtQuick.Window
 
 Rectangle {
     id: root
+    // 频谱可视化方案：0=柱状（带峰值下坠），1=海浪粒子
+    property int spectrumMode: 0
     color: "#0a0c11"
     gradient: Gradient {
         GradientStop { position: 0.0; color: "#181224" }
         GradientStop { position: 0.45; color: "#0d1018" }
         GradientStop { position: 1.0; color: "#080a0f" }
+    }
+
+    // 拦截整页鼠标事件，避免点击穿透到下层主页面；
+    // 内部按钮/拖动区声明在其后，会优先接收事件。
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        onWheel: function(wheel) { wheel.accepted = true }
     }
 
     ColumnLayout {
@@ -99,9 +110,8 @@ Rectangle {
                     width: Math.min(300, parent.height - 40)
                     height: width
 
-                    readonly property url coverSource: player.currentIndex >= 0
-                        ? player.circularCoverUrl(player.playlist.coverUrlAt(player.currentIndex))
-                        : ""
+                    // C++ 侧负责缓存/异步生成，完成后通过 coverChanged 刷新绑定
+                    readonly property url coverSource: player.circularCover
 
                     Rectangle {
                         id: disc
@@ -209,11 +219,57 @@ Rectangle {
                 anchors.margins: 14
                 spacing: 6
 
-                SpectrumCanvas {
+                Item {
                     Layout.fillWidth: true
-                    height: 66
-                    lowColor: "#4f8cff"
-                    highColor: "#9bd0ff"
+                    Layout.preferredHeight: 66
+
+                    Loader {
+                        anchors.fill: parent
+                        sourceComponent: root.spectrumMode === 0 ? barSpectrum : waveSpectrum
+                    }
+
+                    Component {
+                        id: barSpectrum
+                        SpectrumCanvas {
+                            anchors.fill: parent
+                            lowColor: "#4f8cff"
+                            highColor: "#9bd0ff"
+                            peakColor: "#e8f4ff"
+                        }
+                    }
+
+                    Component {
+                        id: waveSpectrum
+                        WaveParticleCanvas {
+                            anchors.fill: parent
+                            lowColor: "#4f8cff"
+                            highColor: "#9bd0ff"
+                        }
+                    }
+
+                    // 右上角切换可视化方案
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.margins: 2
+                        width: 56
+                        height: 20
+                        radius: 10
+                        color: "#1a2333"
+                        border.color: "#2b3a52"
+                        border.width: 1
+                        Label {
+                            anchors.centerIn: parent
+                            text: root.spectrumMode === 0 ? "柱状" : "海浪"
+                            color: "#9bd0ff"
+                            font.pixelSize: 10
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.spectrumMode = (root.spectrumMode + 1) % 2
+                        }
+                    }
                 }
 
                 RowLayout {
@@ -245,7 +301,6 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 18
-                    PlayerIconButton { icon: "shuffle"; tooltipText: "随机播放"; iconSize: 16 }
                     PlayerIconButton {
                         icon: "skip-back"
                         tooltipText: "上一首"
@@ -267,7 +322,28 @@ Rectangle {
                         iconSize: 20
                         onClicked: player.next()
                     }
-                    PlayerIconButton { icon: "repeat"; tooltipText: "循环播放"; iconSize: 16 }
+                    Item {
+                        width: 34
+                        height: 34
+                        PlayerIconButton {
+                            anchors.centerIn: parent
+                            icon: player.playMode === 3 ? "shuffle" : "repeat"
+                            tooltipText: "播放模式：" + player.playModeName + "（点击切换）"
+                            iconSize: 16
+                            active: player.playMode !== 0
+                            onClicked: player.cyclePlayMode()
+                        }
+                        Label {
+                            visible: player.playMode === 2
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 1
+                            text: "1"
+                            color: win.accent
+                            font.pixelSize: 9
+                            font.bold: true
+                        }
+                    }
                     PlayerIconButton {
                         icon: player.volume > 0.01 ? "volume-2" : "volume-x"
                         tooltipText: "静音"

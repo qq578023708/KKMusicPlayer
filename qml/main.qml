@@ -45,6 +45,7 @@ ApplicationWindow {
     property string page: "home"
     property bool nowPlaying: false
     property bool playlistPanelOpen: false
+    property bool floatingBarVisible: false
     property string onlineSearchText: ""
 
     // 歌单详情页上下文
@@ -231,6 +232,13 @@ ApplicationWindow {
         }
     }
 
+    // 独立桌面播放条：可拖动、置顶由设置控制、单行歌词
+    FloatingPlayerBar {
+        id: floatingBar
+        visible: win.floatingBarVisible
+        onCloseRequested: win.floatingBarVisible = false
+    }
+
     Connections {
         target: library
         function onNotification(message) {
@@ -242,6 +250,12 @@ ApplicationWindow {
         target: player
         function onErrorChanged(message) {
             win.showToast("播放失败：" + message)
+        }
+        function onPlaybackIssue(message) {
+            win.showToast("网络提示：" + message)
+        }
+        function onPlayModeChanged() {
+            win.showToast("播放模式：" + player.playModeName)
         }
     }
 

@@ -48,6 +48,9 @@ public:
                               const QString &coverUrl = QString(),
                               const QString &pluginId = QString());
     Q_INVOKABLE void clear();
+    // 队列编辑：返回 false 表示索引无效。移动后各行的 trackId/pluginId 不变。
+    Q_INVOKABLE bool moveTrack(int from, int to);
+    Q_INVOKABLE bool removeTrack(int index);
 
     Q_INVOKABLE QUrl urlAt(int index) const;
     Q_INVOKABLE QString titleAt(int index) const;

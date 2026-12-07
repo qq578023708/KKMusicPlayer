@@ -2,6 +2,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 #include <QUrl>
 
 #include "AppSettings.h"
@@ -18,6 +19,10 @@ int main(int argc, char *argv[])
 {
     // 使用 Basic 风格，保证自绘深色控件（透明背景等）可正常定制
     qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+
+    // 无边框窗口 + 透明背景 + MultiEffect 圆角遮罩依赖窗口具备 alpha 通道，
+    // 否则 Windows 上圆角外的透明区会被合成成白色边角。必须在创建任何窗口前设置。
+    QQuickWindow::setDefaultAlphaBuffer(true);
 
     QApplication app(argc, argv);
     app.setOrganizationName(QStringLiteral("WorkBuddy"));

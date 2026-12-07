@@ -8,8 +8,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Concurrent Quick Multimedia Widgets)
-find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Concurrent Quick Qml Multimedia Widgets)
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Concurrent Network Quick Multimedia Widgets)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Concurrent Network Quick Qml Multimedia Widgets)
 
 set(APP_SOURCES
     src/main.cpp
@@ -86,6 +86,7 @@ target_include_directories(ModernMusicPlayer PRIVATE
 
 target_link_libraries(ModernMusicPlayer PRIVATE
     Qt${QT_VERSION_MAJOR}::Concurrent
+    Qt${QT_VERSION_MAJOR}::Network
     Qt${QT_VERSION_MAJOR}::Quick
     Qt${QT_VERSION_MAJOR}::Qml
     Qt${QT_VERSION_MAJOR}::Multimedia

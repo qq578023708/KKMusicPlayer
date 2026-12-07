@@ -583,18 +583,18 @@ static std::string g_token;
 static std::time_t g_tokenAt = 0;
 
 static const char *xinghaiClient() {
-    return "XingHaiMusicSource/v3.2.22 (Windows)";
+    return "XingHaiMusicSource/v3.2.23 (Windows)";
 }
 
-static std::string ensureBackendToken() {
-    if (!g_token.empty() && std::time(nullptr) - g_tokenAt < 240)
+static std::string ensureBackendToken(bool force = false) {
+    if (!force && !g_token.empty() && std::time(nullptr) - g_tokenAt < 240)
         return g_token;
     if (g_deviceId.empty())
         g_deviceId = "mmp-" + std::to_string(GetTickCount64()) + "-" +
                      std::to_string(std::rand() % 100000);
 
     const std::string url =
-        "https://yy1.zddyr.top/lx/api/token.php?device_id=" + urlEncode(g_deviceId);
+        "https://yy.kxwa.top/lx/api/token.php?device_id=" + urlEncode(g_deviceId);
     std::map<std::string, std::string> headers;
     headers["User-Agent"] = "lx-music";
     headers["X-Client"] = xinghaiClient();
@@ -611,37 +611,46 @@ static std::string ensureBackendToken() {
     return g_token;
 }
 
+static bool backendTokenRejected(const mj::Value &root) {
+    const mj::Value *auth = root.get("auth");
+    if (!auth) return false;
+    if (auth->stringValue("device_id") == "untrusted-token") return true;
+    if (!auth->stringValue("tk_error").empty()) return true;
+    const mj::Value *mismatch = auth->get("tk_mismatch");
+    return mismatch && mismatch->type == mj::Value::Bool && mismatch->boolean;
+}
+
 // Xinghai unified backend, same source=qq request shape as the JS source.
 static std::string resolveViaBackend(const std::string &id, int32_t bitrate) {
     const char *quality = (bitrate >= 320) ? "320k" : "128k";
-    const char *hosts[] = {
-        "https://yy1.zddyr.top/lx/api/",
-        "https://yy.zddyr.top/lx/api/",
-        "https://zrcdy.dpdns.org/lx/api/",
-    };
     TrackMeta meta;
     auto it = g_meta.find(id);
     if (it != g_meta.end()) meta = it->second;
+    const std::string query =
+        "?source=qq&name=" + urlEncode(meta.name) +
+        "&singer=" + urlEncode(meta.singer) +
+        "&songmid=" + urlEncode(id) +
+        "&interval=" + urlEncode(meta.interval) +
+        "&albumName=" + urlEncode(meta.album) +
+        "&quality=" + quality;
+    const std::string host = "https://yy.kxwa.top/lx/api/";
 
-    std::string token = ensureBackendToken();
-    std::map<std::string, std::string> headers;
-    headers["X-Client"] = xinghaiClient();
-    if (!token.empty()) headers["X-Token"] = token;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::map<std::string, std::string> headers;
+        headers["X-Client"] = xinghaiClient();
+        const std::string token = ensureBackendToken(attempt > 0);
+        if (!token.empty()) headers["X-Token"] = token;
 
-    for (const char *host : hosts) {
-        const std::string url = std::string(host) +
-            "?source=qq&name=" + urlEncode(meta.name) +
-            "&singer=" + urlEncode(meta.singer) +
-            "&songmid=" + urlEncode(id) +
-            "&interval=" + urlEncode(meta.interval) +
-            "&albumName=" + urlEncode(meta.album) +
-            "&quality=" + quality;
         std::string body;
-        if (!httpGetEx(url, std::string(), headers, body, 8000)) continue;
+        if (!httpGetEx(host + query, std::string(), headers, body, 8000)) continue;
         mj::Value root;
         if (!mj::Parser(body).parse(root)) continue;
         const mj::Value *code = root.get("code");
-        if (!code || code->asInt() != 200) continue;
+        if (!code || code->asInt() != 200) {
+            logMsg(("qq: backend said " + body.substr(0, 160)).c_str());
+            if (attempt == 0 && backendTokenRejected(root)) continue;
+            return std::string();
+        }
         const std::string shortUrl = root.stringValue("url");
         if (shortUrl.empty()) continue;
         const std::string finalUrl = httpRedirectLocation(shortUrl);
@@ -748,9 +757,7 @@ static std::string resolveViaKugouFallback(const TrackMeta &meta, int32_t bitrat
     if (!token.empty()) headers["X-Token"] = token;
 
     const char *hosts[] = {
-        "https://yy1.zddyr.top/lx/api/",
-        "https://yy.zddyr.top/lx/api/",
-        "https://zrcdy.dpdns.org/lx/api/",
+        "https://yy.kxwa.top/lx/api/",
     };
     for (const char *host : hosts) {
         std::string result;

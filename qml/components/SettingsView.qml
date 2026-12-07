@@ -170,6 +170,55 @@ Item {
                                 }
                             }
                         }
+
+                        Rectangle { Layout.fillWidth: true; height: 1; color: win.line }
+
+                        SectionTitle {
+                            title: "桌面播放条"
+                            description: "控制条可通过标题栏设置按钮左侧的图标打开或关闭"
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Label {
+                                    text: "窗口置顶"
+                                    color: win.textPrimary
+                                    font.pixelSize: 13
+                                }
+                                Label {
+                                    text: "开启后桌面播放条始终显示在其他窗口上方"
+                                    color: win.textMuted
+                                    font.pixelSize: 11
+                                }
+                            }
+                            Switch {
+                                id: onTopSwitch
+                                checked: appSettings.floatingBarOnTop
+                                onToggled: appSettings.floatingBarOnTop = onTopSwitch.checked
+                                indicator: Rectangle {
+                                    x: 2
+                                    y: onTopSwitch.height / 2 - 10
+                                    width: 36
+                                    height: 20
+                                    radius: 10
+                                    color: onTopSwitch.checked ? win.accent : win.lineStrong
+                                    Rectangle {
+                                        x: onTopSwitch.checked ? 18 : 2
+                                        y: 2
+                                        width: 16
+                                        height: 16
+                                        radius: 8
+                                        color: "white"
+                                        Behavior on x { NumberAnimation { duration: 120 } }
+                                    }
+                                }
+                            }
+                        }
+
                     }
 
                     // ============ 播放 ============

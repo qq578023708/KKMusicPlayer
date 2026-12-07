@@ -9,6 +9,7 @@ class AppSettings : public QObject
 
     Q_PROPERTY(int theme READ theme WRITE setTheme NOTIFY themeChanged)
     Q_PROPERTY(int closeAction READ closeAction WRITE setCloseAction NOTIFY closeActionChanged)
+    Q_PROPERTY(bool floatingBarOnTop READ floatingBarOnTop WRITE setFloatingBarOnTop NOTIFY floatingBarOnTopChanged)
 
 public:
     enum Theme { Light = 0, Dark = 1 };
@@ -21,9 +22,11 @@ public:
 
     int theme() const;
     int closeAction() const;
+    bool floatingBarOnTop() const;
 
     void setTheme(int value);
     void setCloseAction(int value);
+    void setFloatingBarOnTop(bool value);
 
     bool pluginEnabled(const QString &id, bool defaultValue = true) const;
     void setPluginEnabled(const QString &id, bool enabled);
@@ -34,6 +37,7 @@ public:
 signals:
     void themeChanged();
     void closeActionChanged();
+    void floatingBarOnTopChanged();
 
 private:
     QSettings m_settings;

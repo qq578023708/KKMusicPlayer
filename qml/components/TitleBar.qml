@@ -129,6 +129,14 @@ Rectangle {
         Item { Layout.fillWidth: true }
 
         IconButton {
+            icon: "maximize-2"
+            tooltipText: win.floatingBarVisible ? "关闭桌面播放条" : "打开桌面播放条"
+            iconSize: 16
+            active: win.floatingBarVisible
+            onClicked: win.floatingBarVisible = !win.floatingBarVisible
+        }
+
+        IconButton {
             id: settingsButton
             icon: "settings"
             tooltipText: "设置"
