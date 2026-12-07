@@ -6,12 +6,15 @@ Rectangle {
     property string text: ""
     signal clicked()
 
-    width: 24
-    height: 20
+    implicitWidth: Math.max(24, btnLabel.implicitWidth + 14)
+    implicitHeight: 20
+    width: implicitWidth
+    height: implicitHeight
     radius: 5
     color: ma.containsMouse ? win.accentSoft : win.bgHover
 
     Label {
+        id: btnLabel
         anchors.centerIn: parent
         text: root.text
         color: win.textSecondary

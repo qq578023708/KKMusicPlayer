@@ -173,14 +173,12 @@ ApplicationWindow {
             }
         }
 
+        // 不使用 opacity 动画：opacity<1 会生成独立离屏合成层，
+        // 与 surface 的 MultiEffect 圆角遮罩边缘对不齐，左上角会露出白角。
         NowPlaying {
             anchors.fill: parent
             z: 10
             visible: win.nowPlaying
-            opacity: win.nowPlaying ? 1 : 0
-            Behavior on opacity {
-                NumberAnimation { duration: 220 }
-            }
         }
 
         PlaylistPanel {

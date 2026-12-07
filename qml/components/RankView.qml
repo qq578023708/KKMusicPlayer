@@ -176,6 +176,7 @@ Rectangle {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
                         Label {
                             text: root.currentBoardName || "选择左侧榜单"
                             color: win.textPrimary

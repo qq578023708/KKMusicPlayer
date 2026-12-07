@@ -29,6 +29,15 @@ Item {
         width: Math.min(420, parent.width * 0.42)
         color: win.bgPanel
 
+        // 拦截面板内空白处的鼠标，避免穿透到下层主页面；
+        // 内部按钮/列表行声明在其后，优先接收事件。
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onWheel: function(wheel) { wheel.accepted = true }
+        }
+
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18

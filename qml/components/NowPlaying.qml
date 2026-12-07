@@ -8,11 +8,28 @@ Rectangle {
     id: root
     // 频谱可视化方案：0=柱状（带峰值下坠），1=海浪粒子
     property int spectrumMode: 0
-    color: "#0a0c11"
+
+    // ===== 主题色（跟随全局浅色/暗色）=====
+    readonly property color pageTop: win.dark ? "#181224" : "#eef2fb"
+    readonly property color pageMid: win.dark ? "#0d1018" : "#f7f9fd"
+    readonly property color pageBottom: win.dark ? "#080a0f" : "#ffffff"
+    readonly property color panelColor: win.dark ? "#10141d" : "#ffffff"
+    readonly property color panelBorder: win.dark ? "#1e2430" : win.lineStrong
+    readonly property color dividerColor: win.dark ? "#394154" : win.lineStrong
+    readonly property color trackColor: win.dark ? "#2b3342" : win.lineStrong
+    readonly property color fillColor: win.dark ? "#9bd0ff" : win.accent
+    readonly property color handleColor: win.dark ? "#ffffff" : win.accent
+    readonly property color chipBg: win.dark ? "#1a2333" : win.accentSoft
+    readonly property color chipBorder: win.dark ? "#2b3a52" : win.lineStrong
+    readonly property color spectrumLow: win.dark ? "#4f8cff" : "#2f6bff"
+    readonly property color spectrumHigh: win.dark ? "#9bd0ff" : "#6b9dff"
+    readonly property color spectrumPeak: win.dark ? "#e8f4ff" : "#1e40af"
+
+    color: pageBottom
     gradient: Gradient {
-        GradientStop { position: 0.0; color: "#181224" }
-        GradientStop { position: 0.45; color: "#0d1018" }
-        GradientStop { position: 1.0; color: "#080a0f" }
+        GradientStop { position: 0.0; color: root.pageTop }
+        GradientStop { position: 0.45; color: root.pageMid }
+        GradientStop { position: 1.0; color: root.pageBottom }
     }
 
     // 拦截整页鼠标事件，避免点击穿透到下层主页面；
@@ -40,7 +57,7 @@ Rectangle {
             }
             Label {
                 text: "正在播放"
-                color: "#e9ecf2"
+                color: win.textPrimary
                 font.pixelSize: 16
                 font.bold: true
             }
@@ -60,13 +77,13 @@ Rectangle {
             }
             Label {
                 text: pluginModel.count + " 个插件已加载"
-                color: "#8b94a8"
+                color: win.textSecondary
                 font.pixelSize: 12
             }
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 18
-                color: "#394154"
+                color: root.dividerColor
                 Layout.leftMargin: 4
                 Layout.rightMargin: 4
             }
@@ -158,7 +175,7 @@ Rectangle {
                         width: 46
                         height: 46
                         radius: 23
-                        color: "#0d1018"
+                        color: root.panelColor
                         Label {
                             anchors.centerIn: parent
                             text: "♪"
@@ -172,7 +189,7 @@ Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
                     text: player.currentIndex >= 0 ? player.playlist.titleAt(player.currentIndex) : "未在播放"
-                    color: "#d8dce5"
+                    color: win.textPrimary
                     font.pixelSize: 16
                     font.bold: true
                     elide: Text.ElideRight
@@ -184,8 +201,8 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 18
-                color: "#10141d"
-                border.color: "#1e2430"
+                color: root.panelColor
+                border.color: root.panelBorder
                 border.width: 1
 
                 ColumnLayout {
@@ -194,7 +211,7 @@ Rectangle {
                     spacing: 6
                     Label {
                         text: "歌词"
-                        color: "#f0f2f6"
+                        color: win.textPrimary
                         font.pixelSize: 16
                         font.bold: true
                     }
@@ -210,8 +227,8 @@ Rectangle {
             Layout.fillWidth: true
             height: 176
             radius: 16
-            color: "#10141d"
-            border.color: "#1e2430"
+            color: root.panelColor
+            border.color: root.panelBorder
             border.width: 1
 
             ColumnLayout {
@@ -232,9 +249,9 @@ Rectangle {
                         id: barSpectrum
                         SpectrumCanvas {
                             anchors.fill: parent
-                            lowColor: "#4f8cff"
-                            highColor: "#9bd0ff"
-                            peakColor: "#e8f4ff"
+                            lowColor: root.spectrumLow
+                            highColor: root.spectrumHigh
+                            peakColor: root.spectrumPeak
                         }
                     }
 
@@ -242,8 +259,8 @@ Rectangle {
                         id: waveSpectrum
                         WaveParticleCanvas {
                             anchors.fill: parent
-                            lowColor: "#4f8cff"
-                            highColor: "#9bd0ff"
+                            lowColor: root.spectrumLow
+                            highColor: root.spectrumHigh
                         }
                     }
 
@@ -255,13 +272,13 @@ Rectangle {
                         width: 56
                         height: 20
                         radius: 10
-                        color: "#1a2333"
-                        border.color: "#2b3a52"
+                        color: root.chipBg
+                        border.color: root.chipBorder
                         border.width: 1
                         Label {
                             anchors.centerIn: parent
                             text: root.spectrumMode === 0 ? "柱状" : "海浪"
-                            color: "#9bd0ff"
+                            color: root.fillColor
                             font.pixelSize: 10
                         }
                         MouseArea {
@@ -277,22 +294,22 @@ Rectangle {
                     spacing: 8
                     Label {
                         text: formatTime(player.position)
-                        color: "#798193"
+                        color: win.textMuted
                         font.pixelSize: 11
                     }
                     SeekBar {
                         Layout.fillWidth: true
                         value: player.position
                         maximum: player.duration > 0 ? player.duration : 1
-                        fillColor: "#9bd0ff"
-                        trackColor: "#2b3342"
-                        handleColor: "#ffffff"
+                        fillColor: root.fillColor
+                        trackColor: root.trackColor
+                        handleColor: root.handleColor
                         barHeight: 5
                         onSeek: function(pos) { player.position = pos }
                     }
                     Label {
                         text: formatTime(player.duration)
-                        color: "#798193"
+                        color: win.textMuted
                         font.pixelSize: 11
                     }
                 }
@@ -360,19 +377,19 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             height: 4
                             radius: 2
-                            color: "#2b3342"
+                            color: root.trackColor
                             Rectangle {
                                 width: Math.max(0, Math.min(1, player.volume)) * parent.width
                                 height: parent.height
                                 radius: parent.radius
-                                color: "#9bd0ff"
+                                color: root.fillColor
                             }
                         }
                         Rectangle {
                             width: 10
                             height: 10
                             radius: 5
-                            color: "#ffffff"
+                            color: root.handleColor
                             anchors.verticalCenter: parent.verticalCenter
                             x: Math.max(0, Math.min(1, player.volume)) * (volTrack.width - width)
                         }

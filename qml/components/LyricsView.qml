@@ -19,7 +19,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 24
                 text: modelData.text
-                color: index === lyrics.currentIndex ? win.accent : "#798193"
+                color: index === lyrics.currentIndex ? win.accent : win.textMuted
                 font.pixelSize: index === lyrics.currentIndex ? 22 : 17
                 font.bold: index === lyrics.currentIndex
                 horizontalAlignment: Text.AlignHCenter
@@ -37,7 +37,7 @@ Item {
             anchors.centerIn: parent
             visible: lyrics.lines.length === 0
             text: "暂无歌词，可在插件中实现 get_lyrics"
-            color: "#5d6473"
+            color: win.textMuted
             font.pixelSize: 13
         }
     }
