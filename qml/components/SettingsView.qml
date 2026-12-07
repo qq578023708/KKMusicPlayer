@@ -428,7 +428,9 @@ Item {
                                         Switch {
                                             id: enableSwitch
                                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                            checked: enabled
+                                            // 显式用 model.enabled：直接写 enabled 会命中 delegate 自身的
+                                            // Item.enabled 属性（恒为 true），导致禁用后开关被重置回开启。
+                                            checked: model.enabled
                                             onToggled: pluginHost.setPluginEnabled(pluginId, enableSwitch.checked)
                                             indicator: Rectangle {
                                                 x: 2
