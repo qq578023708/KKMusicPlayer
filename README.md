@@ -30,16 +30,6 @@ run.bat
 - 主程序：`build/bin/ModernMusicPlayer.exe`
 - 插件：`build/bin/plugins/*.dll`
 
-## 发布 Release
-
-推送 `v*` 标签会自动触发 GitHub Actions：在 Windows 上安装 Qt 6.8.3 + MSVC 2022，编译主程序和全部音源插件，使用 `windeployqt` 复制 Qt 运行时，打包为 `KKMusicPlayer-windows-x64.zip` 并创建 GitHub Release。
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-也可以在 Actions 页面手动运行 `Release` 工作流，并指定要发布的已有标签。
 
 ## 目录结构
 
@@ -54,4 +44,4 @@ build.bat / run.bat      构建与启动脚本
 
 ## 说明
 
-在线音源依赖第三方公开接口，网络不可用或上游接口变更时相关功能可能失效。示例插件只返回演示数据，正式使用请在设置页降低其优先级或禁用。本项目仅用于学习和个人使用，请遵守各平台的服务条款。
+在线音源依赖第三方公开接口，网络不可用或上游接口变更时相关功能可能失效。
