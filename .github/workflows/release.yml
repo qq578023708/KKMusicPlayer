@@ -71,8 +71,42 @@ jobs:
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
           Copy-Item -Path "$env:GITHUB_WORKSPACE/build/bin/*" -Destination $stage -Recurse -Force
-          # Dev-only plugin test harness is not part of the release.
-          Remove-Item -Path (Join-Path $stage 'test_kuwo_plugin.exe') -Force -ErrorAction SilentlyContinue
+
+          # ---- Trim dev-only artifacts to keep the release small ----
+          function Remove-Matching($path, $filter) {
+            Get-ChildItem -Path $path -Recurse -File -Filter $filter -ErrorAction SilentlyContinue |
+              ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+          }
+
+          # 1) Debug symbols produced by RelWithDebInfo (never needed at runtime).
+          Remove-Matching $stage '*.pdb'
+
+          # 2) Probes / test harness / runtime logs left over from development.
+          foreach ($f in @('playback_probe.exe', 'stream_probe.exe',
+                           'test_kuwo_plugin.exe', 'playback.log')) {
+            Remove-Matching $stage $f
+          }
+          Remove-Item -Path (Join-Path $stage 'RelWithDebInfo') -Recurse -Force -ErrorAction SilentlyContinue
+
+          # 3) Software OpenGL fallback (only needed on machines w/o GPU driver).
+          Remove-Item -Path (Join-Path $stage 'opengl32sw.dll') -Force -ErrorAction SilentlyContinue
+
+          # 4) Unused Qt Quick Controls styles. Keep Basic (root fallback),
+          #    Fusion + Windows + FluentWinUI3 (used/fallback on Windows).
+          foreach ($style in @('Imagine', 'Material', 'Universal')) {
+            Remove-Item -Path (Join-Path $stage "qml\QtQuick\Controls\$style") `
+              -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -Path (Join-Path $stage "qml\QtQuick\Dialogs\quickimpl\qml\+$style") `
+              -Recurse -Force -ErrorAction SilentlyContinue
+            Get-ChildItem -Path $stage -File -Filter "Qt6QuickControls2${style}*.dll" `
+              -ErrorAction SilentlyContinue |
+              ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+          }
+
+          # 5) QML debugger plugins (not used by a release build).
+          Get-ChildItem -Path (Join-Path $stage 'qmltooling') -File -Filter 'qmldbg_*.dll' `
+            -ErrorAction SilentlyContinue |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
 
           $zip = "$env:GITHUB_WORKSPACE/KKMusicPlayer-windows-x64.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
